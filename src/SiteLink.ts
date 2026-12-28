@@ -17,10 +17,8 @@ export default class SiteLink {
 
     badges: string[];
 
-    _url: string | undefined;
-
-    /** The internalID of the page that _url belongs to, because the site and title can be edited. */
-    private _urlPage: string;
+    /** The known URL and the internalID of the page it belongs to, because the site and title can be edited. */
+    private _knownUrl: { page: string; url: string | undefined };
 
     /**
      * @throws {Error} If the input does not match the Wikidata schema.
@@ -37,20 +35,39 @@ export default class SiteLink {
         siteLink = SiteLinkSchema.parse(siteLink);
         this.site = siteLink.site;
         this.title = siteLink.title;
-        this._url = siteLink.url;
-        this._urlPage = this.internalID;
+        this._knownUrl = { page: this.internalID, url: siteLink.url };
         this.badges = siteLink.badges ?? [];
+    }
+
+    /**
+     * The URL this site link was created with, or undefined if it is unknown or the site or title has changed since.
+     *
+     * @returns The known URL.
+     */
+    get _url(): string | undefined {
+        return this._knownUrl.page === this.internalID ? this._knownUrl.url : undefined;
+    }
+
+    /**
+     * @param url The URL of the page this site link currently links to.
+     */
+    set _url(url: string | undefined) {
+        this._knownUrl = { page: this.internalID, url };
     }
 
     /**
      * If the private property _url is set, then we know the URL already exists.
      * Otherwise, or when the site or title was edited, we look it up with the wikidata-properties package.
      *
+     * @throws {Error} If the URL is not known and the wikidata-properties package does not know the site.
      * @returns The URL of the site link.
      */
     get url(): string {
-        const knownUrl = this.getKnownUrl();
-        if (knownUrl !== undefined) return knownUrl;
+        if (this._url !== undefined) return this._url;
+
+        if (!(this.site in properties.siteDetails)) {
+            throw new Error(`The URL of "${this.title}" on "${this.site}" is unknown`);
+        }
 
         const url = properties.siteDetails[this.site]
             .pageUrl
@@ -98,19 +115,8 @@ export default class SiteLink {
             site: this.site,
             title: this.title,
             badges: [...this.badges],
-            url: this.getKnownUrl()
+            url: this._url
         });
-    }
-
-    /**
-     * Gets the URL this site link was created with, unless it now links to another page.
-     *
-     * @returns The URL, or undefined if it is unknown.
-     * @example
-     *     const url = this.getKnownUrl();
-     */
-    private getKnownUrl(): string | undefined {
-        return this._urlPage === this.internalID ? this._url : undefined;
     }
 
     /**

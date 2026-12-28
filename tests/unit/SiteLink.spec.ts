@@ -43,6 +43,24 @@ describe('siteLink', () => {
         });
     });
 
+    describe('url after an edit', () => {
+        it('uses a URL that was set after the title changed', () => {
+            const siteLink = SiteLink.fromString('mycustomwiki', 'A', [], 'https://my.wiki/A');
+            siteLink.title = 'B';
+            siteLink._url = 'https://my.wiki/B';
+
+            expect(siteLink.url).toBe('https://my.wiki/B');
+            expect(siteLink.toJSON().url).toBe('https://my.wiki/B');
+        });
+
+        it('explains which URL is unknown for a site that Wikidata does not have', () => {
+            const siteLink = SiteLink.fromString('mycustomwiki', 'A', [], 'https://my.wiki/A');
+            siteLink.title = 'B';
+
+            expect(() => siteLink.url).toThrow('The URL of "B" on "mycustomwiki" is unknown');
+        });
+    });
+
     describe('internalID', () => {
         it('should consist of the site and the title', () => {
             expect(SiteLink.fromString('enwiki', 'Berlin').internalID).toBe('enwiki:Berlin');
