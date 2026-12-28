@@ -216,6 +216,33 @@ export class APIError extends IWFError {
     }
 }
 
+/** The messages that name the reason of a failed save, with the API error code for the same problem. */
+const failedSaveReasons = new Map([
+    ['actionthrottledtext', 'ratelimited'],
+    ['captcha-edit-fail', 'captcha']
+]);
+
+/**
+ * Finds the code that describes why the API rejected an upload.
+ *
+ * Wikibase reports every edit that MediaWiki refuses to save as `failed-save`,
+ * and names the reason only in the messages.
+ *
+ * @private
+ * @param error The error in the API response.
+ * @param error.code The error code.
+ * @param error.messages The messages that explain the error.
+ * @returns The code of the reason when it is known, otherwise the error code itself.
+ * @example
+ *     findErrorCode({ code: 'failed-save', messages: [{ name: 'actionthrottledtext' }] }); // 'ratelimited'
+ */
+export function findErrorCode({ code, messages }: { code: string; messages?: { name: string }[] }): string {
+    if (code !== 'failed-save' || !messages) return code;
+
+    const reasons = messages.map((message) => failedSaveReasons.get(message.name));
+    return reasons.find((reason) => reason !== undefined) ?? code;
+}
+
 /**
  * Maps MediaWiki API error codes to typed errors
  *

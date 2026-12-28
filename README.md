@@ -214,6 +214,8 @@ The optional [`assert`](https://www.mediawiki.org/wiki/API:Assert) option accept
 
 Uploads with bearer tokens, bot passwords, browser OAuth, and anonymous sessions map API error codes to the same exported error types. For example, `assertuserfailed` produces `NotLoggedInError`, `badtoken` produces `PermissionDeniedError`, and `maxlag` produces `RateLimitedError`. Unknown API codes produce `APIError` with the original code in `apiCode`; mapped errors retain it in `details.apiCode`.
 
+Wikibase reports rate limits and CAPTCHAs during an edit as a generic `failed-save`. IWF recognises these and throws `RateLimitedError` (`ratelimited`) and `CaptchaNeededError` (`captcha`) instead. New accounts can only make a few edits per minute, so wait a minute and try again after a `RateLimitedError`.
+
 API error messages are fixed and do not include the API's raw `info` or response details. Missing or malformed unsuccessful responses throw `APIError`. Bearer access-token rejection follows the additional `AuthExpiredError` rules above.
 
 ## Documentation

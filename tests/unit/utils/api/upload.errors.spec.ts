@@ -91,6 +91,7 @@ describe.each(providers)('%s upload errors', (provider) => {
         ['spamblacklist', SpamBlocklistError],
         ['captcha', CaptchaNeededError],
         ['editconflict', APIError],
+        ['failed-save', APIError],
         ['new-extension-error', APIError]
     ] as const)('maps %s without exposing response or request secrets', async (code, ErrorType) => {
         const { auth, mock } = await authenticate(provider);
@@ -105,6 +106,30 @@ describe.each(providers)('%s upload errors', (provider) => {
         expect(inspect(error, { depth: 10 })).not.toContain(secret);
         expect(JSON.stringify(error)).not.toContain(secret);
         expect(mock.history.post).toHaveLength(1);
+    });
+
+    // Responses of test.wikidata.org: Wikibase only names the reason of a failed save in the messages
+    it.each([
+        ['actionthrottledtext', RateLimitedError, 'ratelimited'],
+        ['captcha-edit-fail', CaptchaNeededError, 'captcha'],
+        ['some-other-reason', APIError, 'failed-save']
+    ] as const)('finds the reason %s of a failed save', async (name, ErrorType, apiCode) => {
+        const { auth, mock } = await authenticate(provider);
+        mock.onPost().reply(200, {
+            error: {
+                code: 'failed-save',
+                info: 'The save has failed.',
+                messages: [
+                    { name: 'wikibase-api-failed-save', parameters: [], html: { '*': 'The save has failed.' } },
+                    { name, parameters: [], html: { '*': secret } }
+                ]
+            }
+        });
+        const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
+        const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
+        expect(error).toBeInstanceOf(ErrorType);
+        expect(error).toMatchObject({ details: { apiCode } });
+        expect(inspect(error, { depth: 10 })).not.toContain(secret);
     });
 
     it.each([
