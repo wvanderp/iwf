@@ -160,6 +160,24 @@ describe('mapAPIError', () => {
 
         expect(error).toBeInstanceOf(RateLimitedError);
         expect(error.code).toBe('RATE_LIMITED');
+        expect((error as RateLimitedError).retryAfter).toBeUndefined();
+    });
+
+    it('should pass retryAfter to RateLimitedError for maxlag and ratelimited', () => {
+        const maxlagError = mapAPIError('maxlag', 'Server is lagged', undefined, 5);
+        const rateLimitedError = mapAPIError('ratelimited', 'Rate limit exceeded', undefined, 12);
+
+        expect(maxlagError).toBeInstanceOf(RateLimitedError);
+        expect((maxlagError as RateLimitedError).retryAfter).toBe(5);
+        expect(rateLimitedError).toBeInstanceOf(RateLimitedError);
+        expect((rateLimitedError as RateLimitedError).retryAfter).toBe(12);
+    });
+
+    it('should ignore retryAfter for non-rate-limit error codes', () => {
+        const error = mapAPIError('notloggedin', 'Not logged in', undefined, 5);
+
+        expect(error).toBeInstanceOf(NotLoggedInError);
+        expect('retryAfter' in error).toBe(false);
     });
 
     it('should map abusefilter-disallowed to AbuseFilterError', () => {

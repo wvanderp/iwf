@@ -1,7 +1,8 @@
 import {
     redactHeaders,
     calculateBackoffDelay,
-    parseRetryAfter
+    parseRetryAfter,
+    retryAfterFromHeaders
 } from '../../../src/auth/utilities';
 
 describe('redactHeaders', () => {
@@ -179,5 +180,24 @@ describe('parseRetryAfter', () => {
         const retryAfter = parseRetryAfter(pastDate.toUTCString());
 
         expect(retryAfter).toBe(0);
+    });
+});
+
+describe('retryAfterFromHeaders', () => {
+    it('should parse Retry-After regardless of header name casing', () => {
+        expect(retryAfterFromHeaders({ 'retry-after': '7' })).toBe(7);
+        expect(retryAfterFromHeaders({ 'Retry-After': '7' })).toBe(7);
+    });
+
+    it('should parse numeric Retry-After values', () => {
+        expect(retryAfterFromHeaders({ 'retry-after': 9 })).toBe(9);
+    });
+
+    it('should return undefined for missing, non-scalar, or invalid values', () => {
+        expect(retryAfterFromHeaders({ 'retry-after': ['5', '10'] })).toBeUndefined();
+        expect(retryAfterFromHeaders({})).toBeUndefined();
+        expect(retryAfterFromHeaders(undefined)).toBeUndefined();
+        expect(retryAfterFromHeaders(null)).toBeUndefined();
+        expect(retryAfterFromHeaders({ 'retry-after': 'invalid' })).toBeUndefined();
     });
 });

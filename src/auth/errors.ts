@@ -251,17 +251,23 @@ export function findErrorCode({ code, messages }: { code: string; messages?: { n
  * @param details Additional error details
  * @param [details.wiki] The wiki where the error occurred
  * @param [details.title] The title related to the error
+ * @param [retryAfter] Suggested retry delay in seconds (used for `ratelimited` and `maxlag` errors)
  *
  * @returns The mapped IWFError instance
  *
  * @example
  *   const error = mapAPIError('notloggedin', 'User is not logged in', { wiki: 'enwiki' });
  *  // error is an instance of NotLoggedInError
+ *
+ * @example
+ *   const error = mapAPIError('maxlag', 'Server is lagged', undefined, 5);
+ *  // error is a RateLimitedError with error.retryAfter === 5
  */
 export function mapAPIError(
     apiErrorCode: string,
     message: string,
-    details?: Record<string, unknown>
+    details?: Record<string, unknown>,
+    retryAfter?: number
 ): IWFError {
     switch (apiErrorCode) {
         case 'notloggedin':
@@ -280,7 +286,7 @@ export function mapAPIError(
 
         case 'ratelimited':
         case 'maxlag': {
-            return new RateLimitedError(message, undefined, { ...details, apiCode: apiErrorCode });
+            return new RateLimitedError(message, retryAfter, { ...details, apiCode: apiErrorCode });
         }
 
         case 'abusefilter-disallowed':

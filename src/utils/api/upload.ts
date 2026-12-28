@@ -12,6 +12,7 @@ import { LabelChange } from '../diff/labelDiff';
 import { SiteLinkChange } from '../diff/siteLinkDiff';
 import { AuthProvider } from '../../auth/types';
 import { APIError, findErrorCode, mapAPIError } from '../../auth/errors';
+import { retryAfterFromHeaders } from '../../auth/utilities';
 
 import corsCheck from './corsCheck';
 import requestItem from './request';
@@ -445,7 +446,8 @@ export default async function upload(item: Item, options: UploadOptions): Promis
     if (typeof responseData?.error?.code === 'string') {
         // API descriptions and response details may echo credentials or edit content.
         const code = findErrorCode({ code: responseData.error.code, messages: responseData.error.messages });
-        throw mapAPIError(code, 'The upload was rejected by the API.');
+        const retryAfter = retryAfterFromHeaders(response.headers);
+        throw mapAPIError(code, 'The upload was rejected by the API.', undefined, retryAfter);
     }
 
     if (

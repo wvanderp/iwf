@@ -89,3 +89,23 @@ export function parseRetryAfter(retryAfter: string | undefined): number | undefi
 
     return undefined;
 }
+
+/**
+ * Reads the Retry-After header from response headers, ignoring the case of the header name.
+ *
+ * @param headers The response headers (a plain object or AxiosHeaders)
+ * @returns Delay in seconds, or undefined if the header is missing, not a single value, or invalid
+ * @example
+ *  const delay = retryAfterFromHeaders({ 'Retry-After': '7' }); // 7
+ */
+export function retryAfterFromHeaders(headers: unknown): number | undefined {
+    if (typeof headers !== 'object' || headers === null) {
+        return undefined;
+    }
+    const entry = Object.entries(headers).find(([name]) => name.toLowerCase() === 'retry-after');
+    const value: unknown = entry?.[1];
+    if (typeof value === 'number') {
+        return parseRetryAfter(String(value));
+    }
+    return typeof value === 'string' ? parseRetryAfter(value) : undefined;
+}
