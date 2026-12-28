@@ -27,6 +27,21 @@ describe('editing sitelinks', () => {
         });
     });
 
+    it('does not keep the URL of the old page when the title changes', async () => {
+        const fetched = Item.fromNothing();
+        fetched.id = 'Q42';
+        fetched.sitelinks.push(SiteLink.fromString('enwiki', 'Old', [], 'https://en.wikipedia.org/wiki/Old'));
+        const edited = new Item(fetched.toJSON());
+        edited.sitelinks[0].title = 'New';
+
+        expect(edited.sitelinks[0].url).toBe('https://en.wikipedia.org/wiki/New');
+        const payload = await uploadPayload(fetched, edited);
+        expect(payload.sitelinks).toStrictEqual({ enwiki: { site: 'enwiki', title: 'New', badges: [] } });
+
+        edited.sitelinks[0].title = 'Old';
+        expect(edited.toJSON()).toStrictEqual(fetched.toJSON());
+    });
+
     it('removes only the sitelink that was removed', async () => {
         const edited = new Item(original.toJSON());
         edited.sitelinks.pop();

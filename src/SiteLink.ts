@@ -19,6 +19,9 @@ export default class SiteLink {
 
     _url: string | undefined;
 
+    /** The internalID of the page that _url belongs to, because the site and title can be edited. */
+    private _urlPage: string;
+
     /**
      * @throws {Error} If the input does not match the Wikidata schema.
      * @param siteLink The siteLink for this class.
@@ -35,17 +38,19 @@ export default class SiteLink {
         this.site = siteLink.site;
         this.title = siteLink.title;
         this._url = siteLink.url;
+        this._urlPage = this.internalID;
         this.badges = siteLink.badges ?? [];
     }
 
     /**
      * If the private property _url is set, then we know the URL already exists.
-     * Otherwise, we look it up with the wikidata-properties package.
+     * Otherwise, or when the site or title was edited, we look it up with the wikidata-properties package.
      *
      * @returns The URL of the site link.
      */
     get url(): string {
-        if (this._url !== undefined) return this._url;
+        const knownUrl = this.getKnownUrl();
+        if (knownUrl !== undefined) return knownUrl;
 
         const url = properties.siteDetails[this.site]
             .pageUrl
@@ -93,8 +98,19 @@ export default class SiteLink {
             site: this.site,
             title: this.title,
             badges: [...this.badges],
-            url: this._url
+            url: this.getKnownUrl()
         });
+    }
+
+    /**
+     * Gets the URL this site link was created with, unless it now links to another page.
+     *
+     * @returns The URL, or undefined if it is unknown.
+     * @example
+     *     const url = this.getKnownUrl();
+     */
+    private getKnownUrl(): string | undefined {
+        return this._urlPage === this.internalID ? this._url : undefined;
     }
 
     /**
