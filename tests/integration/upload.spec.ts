@@ -6,7 +6,10 @@ import {
     Description,
     Item,
     Label,
+    SiteLink,
     Statement,
+    StringSnak,
+    requestItem,
     upload
 } from '../../src';
 
@@ -37,6 +40,7 @@ declare let process: {
 
 const testServer = 'https://test.wikidata.org';
 const testItem = 'Q231400';
+const userAgent = 'IWF Integration Test/1.0 (https://github.com/wvanderp/iwf)';
 
 describe('uploading to wikidata', () => {
     it(
@@ -153,6 +157,87 @@ describe('uploading to wikidata', () => {
             expect(uploadedItem3.labels).toHaveLength(1);
             expect(uploadedItem3.descriptions).toHaveLength(1);
             expect(uploadedItem3.aliases).toHaveLength(0);
+        },
+        100000
+    );
+
+    it(
+        'should edit the existing parts of an item',
+        async function () {
+            const auth = new BotPasswordAuth({
+                username: process.env.WIKIDATA_USERNAME,
+                password: process.env.WIKIDATA_PASSWORD,
+                userAgent
+            });
+            const save = (item: Item, step: string) => upload(item, {
+                summary: `live test of IWF edit: ${step} (https://github.com/wvanderp/iwf)`,
+                auth,
+                server: testServer
+            });
+            const fetchItem = () => requestItem(testItem, { server: testServer, userAgent });
+
+            const emptyItem = Item.fromNothing();
+            emptyItem.id = testItem;
+            emptyItem.labels.push(Label.fromString('en', 'iwf integration test item'));
+            emptyItem.descriptions.push(
+                Description.fromString('en', 'this item was created by the iwf integration test')
+            );
+
+            const filledItem = new Item(emptyItem.toJSON());
+            filledItem.statements.push(
+                Statement.fromSnak(StringSnak.fromString('P11', 'edited')),
+                Statement.fromSnak(StringSnak.fromString('P11', 'moved')),
+                Statement.fromSnak(StringSnak.fromString('P11', 'untouched'))
+            );
+            filledItem.aliases.push(
+                Alias.fromString('en', 'first'),
+                Alias.fromString('en', 'second'),
+                Alias.fromString('nl', 'enige')
+            );
+            filledItem.sitelinks.push(
+                SiteLink.fromString('enwiki', 'Zandvoort'),
+                SiteLink.fromString('nlwiki', 'Zandvoort')
+            );
+
+            try {
+                await save(emptyItem, 'clear');
+                await save(filledItem, 'fill');
+
+                const item = await fetchItem();
+                const [edited, moved, untouched] = item.statements;
+                const movedId = moved.id;
+                (edited.mainsnak as StringSnak).value = 'edited again';
+                moved.mainsnak.property = 'P95';
+                item.aliases = [Alias.fromString('en', 'first'), Alias.fromString('en', 'renamed')];
+                item.sitelinks = item.sitelinks.filter((siteLink) => siteLink.site === 'enwiki');
+                item.sitelinks[0].title = 'Haarlem';
+
+                await save(item, 'edit');
+                const result = await fetchItem();
+
+                const statements = result.statements.map((statement) => ({
+                    id: statement.id,
+                    property: statement.mainsnak.property,
+                    value: (statement.mainsnak as StringSnak).value
+                }));
+                expect(statements).toHaveLength(3);
+                expect(statements).toContainEqual({ id: edited.id, property: 'P11', value: 'edited again' });
+                expect(statements).toContainEqual({ id: untouched.id, property: 'P11', value: 'untouched' });
+
+                // a statement can't change its property, so the moved one is a new statement
+                const movedStatement = statements.find((statement) => statement.property === 'P95');
+                expect(movedStatement?.value).toBe('moved');
+                expect(movedStatement?.id).not.toBe(movedId);
+
+                expect(result.aliases.map((alias) => `${alias.language}:${alias.value}`)).toEqual(['en:first', 'en:renamed']);
+                expect(result.sitelinks.map((siteLink) => siteLink.internalID)).toEqual(['enwiki:Haarlem']);
+
+                // uploading an unchanged item does not create a new revision
+                const unchanged = await save(result, 'no change');
+                expect(unchanged.lastrevid).toBe(result.lastrevid);
+            } finally {
+                await save(emptyItem, 'clean up');
+            }
         },
         100000
     );
