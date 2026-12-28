@@ -245,12 +245,33 @@ export function validateAuthentication(options: UploadOptions): AuthMethod {
 }
 
 /**
+ * Rejects statements that share an ID. Wikibase would keep only the last one, or reject the edit.
+ *
+ * @private
+ * @param item The item to upload.
+ * @throws {TypeError} If two statements have the same ID.
+ * @example
+ *     validateStatementIds(item);
+ */
+function validateStatementIds(item: Item): void {
+    const ids = new Set<string>();
+    for (const { id } of item.statements) {
+        if (!id) continue;
+        if (ids.has(id)) {
+            throw new TypeError(`Two statements have the ID "${id}". Clear the ID of a copied statement.`);
+        }
+        ids.add(id);
+    }
+}
+
+/**
  * This function generates the object to upload to the Wikidata API.
  * It diffs the old item with the new item and uses that data to see which properties have been removed.
  * Because removed properties need special syntax.
  *
  * @private
- * @throws {Error} If an invalid authentication method is provided
+ * @throws {TypeError} If two statements have the same ID
+ * @throws {APIError} If the item changed since the reviewed revision or since it was fetched
  * @param {Item} item The item to upload
  * @param {string} server The server to request from
  * @param [baseRevisionId] Reviewed revision; a mismatch with the fetched revision rejects the upload
@@ -267,12 +288,19 @@ export async function generateUploadData(
     // Public model fields can be edited after construction. Validate the full
     // entity before any preflight request or removal markers are introduced.
     item = new Item(item.toJSON());
+    validateStatementIds(item);
 
     // Get diff from the original item
     const originalItem = item.id ? await requestItem(item.id, { server, userAgent }) : Item.fromNothing();
 
     if (baseRevisionId !== undefined && originalItem.lastrevid !== baseRevisionId) {
         throw new APIError('The item changed since the reviewed revision. Fetch and review it again.', 'editconflict');
+    }
+
+    // Wikibase rejects an outdated lastrevid too, but only as an unspecific `param-illegal`.
+    const { lastrevid: currentRevision = 0 } = originalItem;
+    if (item.lastrevid !== undefined && item.lastrevid < currentRevision) {
+        throw new APIError('The item changed since it was fetched. Fetch and edit it again.', 'editconflict');
     }
 
     const diffs = originalItem.diff(item);
@@ -305,6 +333,13 @@ function validateBaseRevisionId(item: Item, baseRevisionId?: number): void {
 
 /**
  * Uploads an Item to a Wikibase instance (e.g., Wikidata)
+ *
+ * The item replaces the one on the server: everything it does not contain is removed there. So fetch an
+ * existing item with `requestItem()` and edit that. An item that was built by hand and only has an ID and
+ * a label removes all other labels, statements, and sitelinks.
+ *
+ * Fetch the item again, or continue with the returned item, before the next upload. An item that changed on
+ * the server since it was fetched is rejected with the `apiCode` `editconflict`.
  *
  * @param item The item you want to upload to Wikidata
  * @param options The options for uploading

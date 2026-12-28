@@ -196,6 +196,15 @@ Bearer errors omit raw Axios configs, responses, and causes to protect credentia
 
 `AuthProvider` and `UploadOptions` are exported for custom providers and typed integrations. Existing upload calls can omit `baseRevisionId` and `assert`.
 
+### Uploading replaces the whole item
+
+`upload()` makes the item on the server equal to yours, so **everything your item does not contain is removed**.
+
+- **Edit a fetched item.** Get it with `requestItem()` and change that. An item built with `Item.fromNothing()` that only has an ID and a label removes all other labels, statements, and sitelinks. It also has no `lastrevid`, so changes by others are overwritten without a warning.
+- **Continue with the returned item.** `upload()` returns the item as it was saved. Uploading an older copy again throws an `APIError` with the `apiCode` `editconflict`.
+- **Keep the statement IDs.** A statement without its ID is replaced by a new one, even when nothing else changed.
+- **Clear the ID of a copied statement.** Two statements with the same ID throw a `TypeError`. An ID that was copied from another item is rejected by Wikibase.
+
 ### Reviewed revisions: `baseRevisionId`
 
 `baseRevisionId` is optional for existing items and is sent unchanged as `baserevid`. New items have no revision to review: supplying `baseRevisionId` for an item without an ID throws `TypeError` before any network request.
@@ -203,6 +212,8 @@ Bearer errors omit raw Axios configs, responses, and causes to protect credentia
 IWF fetches the existing item to detect removals and rejects the upload if its revision differs from `baseRevisionId`. Preserve the revision you reviewed, rather than replacing it with a revision fetched just before saving.
 
 For changes between that read and the write, IWF relies on Wikibase's conflict handling. Wikibase can merge some concurrent changes, so this is not an atomic “reject every stale revision” guarantee. See the [Wikibase conflict reference](https://doc.wikimedia.org/Wikibase/master/php/interfaceWikibase_1_1Repo_1_1EditEntity_1_1EditEntity.html).
+
+Two people editing the same statement between that read and the write do not cause a conflict: the last edit wins.
 
 Both preflight conflicts and API `editconflict` responses expose `APIError.apiCode === 'editconflict'`, regardless of authentication provider. Conflicts are not retried; fetch and review the item again.
 

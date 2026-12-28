@@ -164,3 +164,15 @@ describe('statements without an ID', () => {
         });
     });
 });
+
+describe('statements with the same ID', () => {
+    it.each(['P31', 'P279'])('rejects a copy that keeps the ID and has property %s', async (property) => {
+        const original = createItem(createStatement(WikibaseItemSnak.fromID('P31', 'Q5'), firstId));
+        const edited = new Item(original.toJSON());
+        edited.addStatement(createStatement(WikibaseItemSnak.fromID(property as 'P31', 'Q6'), firstId));
+
+        await expect(uploadPayload(original, edited)).rejects.toThrow(
+            new TypeError(`Two statements have the ID "${firstId}". Clear the ID of a copied statement.`)
+        );
+    });
+});
