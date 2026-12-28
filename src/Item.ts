@@ -315,15 +315,28 @@ export default class Item {
     /**
      * Finds the difference between two items.
      *
+     * Each part of an item is matched by what identifies it on Wikidata:
+     * - Labels and descriptions by language, and sitelinks by site. Editing one is one `update`.
+     * - Statements by statement ID. Editing the rank, value, qualifiers or references is one `update`.
+     * - Statements without an ID by their content, one to one. Editing one is an `add` and a `remove`,
+     *   and equal statements are counted separately.
+     * - Aliases by language and value. Renaming one is an `add` and a `remove`, never an `update`.
+     *
+     * The order of labels, descriptions, aliases, statements and sitelinks is ignored, and so is
+     * metadata such as `lastrevid`.
+     *
+     * Versions up to 3.3.0 reported an edited statement or sitelink title as an `add` and a `remove`.
+     *
      * @param other The other item.
      * @returns The changes between the two items.
      * @example
      *   const itemA = Item.fromNothing()
      *   const itemB = Item.fromNothing()
-     *   itemA.addLabel(new Label({language: "nl", value: "Douglas Adams"}))
+     *   itemB.labels.push(Label.fromString('nl', 'Douglas Adams'))
      *
      *   const changes = itemA.diff(itemB)
      *   console.log(changes)
+     *   // [{ type: 'label', action: 'add', parentID: 'unknown', new: { language: 'nl', value: 'Douglas Adams' } }]
      */
     diff(other: Item): Changes[] {
         const labelChanges = labelDiff(this.labels, other.labels, this.id ?? 'unknown');

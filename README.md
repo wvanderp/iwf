@@ -67,6 +67,36 @@ await upload(item, {
 });
 ```
 
+## Reviewing changes
+
+`original.diff(edited)` lists what changed between two versions of an item. `upload()` uses the same
+comparison to find out what to remove. Every change has a `type`, an `action`, and an `old` and/or `new` value.
+
+```typescript
+import { Item, requestItem } from 'iwf';
+
+const original = await requestItem('Q42');
+const edited = new Item(original.toJSON());
+edited.statements[0].rank = 'preferred';
+
+console.log(original.diff(edited));
+// One change: { type: 'statement', action: 'update', old: {...}, new: {...}, parentID: 'Q42' }
+```
+
+| Part of the item | Matched by | An edit is reported as |
+| --- | --- | --- |
+| Label, description | language | `update` |
+| Sitelink | site | `update` |
+| Statement with an ID | statement ID | `update` |
+| Statement without an ID | content, one to one | `add` and `remove` |
+| Alias | language and value | `add` and `remove` |
+
+Versions up to 3.3.0 reported an edited statement or sitelink title as `add` and `remove`. If your code
+combines those into an edit, handle `update` instead.
+
+Keep the ID when you edit a statement. To move a value to another property, remove the statement and add a
+new one without an ID, because Wikibase does not allow changing the property of an existing statement.
+
 ## Wikidata input validation
 
 Constructors and convenience factories validate Wikidata JSON with the Zod schemas
