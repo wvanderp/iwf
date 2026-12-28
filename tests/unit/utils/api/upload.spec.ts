@@ -343,16 +343,12 @@ describe('generateUploadData', () => {
         expect(data.claims.P111).toContainEqual({ remove: '', id: 'S-removed' });
     });
 
-    it('should reuse existing aliases array when language already has entries', async () => {
-        const original = Item.fromNothing();
-        original.id = 'Q5';
-
-        // Mock diff to return an alias removal for 'en' while the updated item
-        // already has 'en' aliases, covering the false branch of the inner
-        // "if (!json.aliases[language])" guard.
-        vi.spyOn(original, 'diff').mockReturnValue([
-            { type: 'alias', action: 'remove', parentID: 'Q5', old: { language: 'en', value: 'Alias2' } },
-        ] as never);
+    it('should send only the remaining aliases when a language still has some', async () => {
+        const original = new Item({
+            type: 'item',
+            id: 'Q5',
+            aliases: { en: [{ language: 'en', value: 'Alias1' }, { language: 'en', value: 'Alias2' }] }
+        });
 
         mockRequestItem.mockResolvedValue(original);
 
@@ -368,8 +364,8 @@ describe('generateUploadData', () => {
 
         const data = await generateUploadData(updated, server);
 
-        expect(data.aliases.en).toBeDefined();
-        expect(data.aliases.en).toContainEqual({ language: 'en', value: 'Alias2', remove: '' });
+        // Wikibase replaces the whole list with these entries, which removes Alias2
+        expect(data.aliases.en).toStrictEqual([{ language: 'en', value: 'Alias1' }]);
     });
 
     it('should skip removal entries when diff old data is incomplete', async () => {

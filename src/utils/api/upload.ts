@@ -118,6 +118,11 @@ function applyRemovedStatements(json: UploadFormat, diffs: ReturnType<Item['diff
 /**
  * Applies alias removals to the upload payload.
  *
+ * Wikibase replaces all aliases of a language with the plain entries it receives, so leaving an alias
+ * out already removes it. Without any plain entries it keeps the list and only applies the `remove`
+ * entries. Those are therefore needed only for languages that have no aliases left.
+ *
+ * @see https://github.com/wikimedia/mediawiki-extensions-Wikibase/blob/master/repo/includes/ChangeOp/Deserialization/AliasesChangeOpDeserializer.php
  * @param json The upload payload to mutate.
  * @param diffs The item diffs to apply.
  * @example
@@ -125,9 +130,14 @@ function applyRemovedStatements(json: UploadFormat, diffs: ReturnType<Item['diff
  */
 function applyRemovedAliases(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
     const removedAliases = diffs.filter((diff) => diff.action === 'remove' && diff.type === 'alias') as AliasChange[];
+    const remainingLanguages = new Set(Object.keys(json.aliases));
 
     for (const removedAlias of removedAliases) {
-        if (removedAlias.old?.language && removedAlias.old.value) {
+        if (
+            removedAlias.old?.language
+            && removedAlias.old.value
+            && !remainingLanguages.has(removedAlias.old.language)
+        ) {
             if (!json.aliases[removedAlias.old.language]) {
                 json.aliases[removedAlias.old.language] = [];
             }

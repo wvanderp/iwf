@@ -26,6 +26,15 @@ describe('alias diff', () => {
                 parentID: 'Q2',
                 type: 'alias',
                 new: {
+                    language: 'en',
+                    value: 'divergence'
+                }
+            },
+            {
+                action: 'add',
+                parentID: 'Q2',
+                type: 'alias',
+                new: {
                     language: 'fr',
                     value: 'divergencia'
                 }
@@ -40,16 +49,12 @@ describe('alias diff', () => {
                 }
             },
             {
-                action: 'update',
+                action: 'remove',
                 parentID: 'Q2',
                 type: 'alias',
                 old: {
                     language: 'en',
                     value: 'contrast'
-                },
-                new: {
-                    language: 'en',
-                    value: 'divergence'
                 }
             },
             {

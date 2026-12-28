@@ -38,6 +38,7 @@ describe('Item equality', () => {
             const copy = new Item(item.toJSON());
 
             expect(item.equals(copy)).toBe(true);
+            expect(item.diff(copy)).toStrictEqual([]);
         }
     );
 

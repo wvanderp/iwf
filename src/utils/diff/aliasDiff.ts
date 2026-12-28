@@ -1,5 +1,3 @@
-import diffArray from '@wvanderp/diff-arrays-of-objects';
-
 import { LabelAndDescription } from '../../types/wikidata';
 import { QString } from '../../types/strings';
 import Alias from '../../Alias';
@@ -15,7 +13,26 @@ export interface AliasChange extends Change {
 }
 
 /**
- * Finds the added, removed, and changed aliases between two arrays.
+ * Finds the aliases that are missing from another array. Repeated aliases are returned once.
+ *
+ * @private
+ * @param {Alias[]} aliases The aliases to look for.
+ * @param {Alias[]} others The array to look in.
+ * @returns {Alias[]} The aliases that are not in the other array.
+ */
+function findMissing(aliases: Alias[], others: Alias[]): Alias[] {
+    return aliases.filter((alias, index) => (
+        others.every((other) => !alias.equals(other))
+        && aliases.findIndex((other) => alias.equals(other)) === index
+    ));
+}
+
+/**
+ * Finds the added and removed aliases between two arrays.
+ *
+ * A language can have many aliases, so an alias is identified by its language and value together.
+ * That leaves nothing to update: renaming an alias is an addition and a removal.
+ * The order of the aliases is ignored.
  *
  * @private
  * @param {Alias[]} o The old array.
@@ -24,37 +41,19 @@ export interface AliasChange extends Change {
  * @returns {AliasChange[]} The changes from the old array to the new array.
  */
 export default function aliasDiff(o: Alias[], n: Alias[], parentID: QString | 'unknown'): AliasChange[] {
-    const { added, updated, removed } = diffArray(
-        o,
-        n,
-        'language',
-        {
-            compareFunction: (a: Alias, b: Alias) => (a.equals(b)),
-            updatedValues: diffArray.updatedValues.both
-        }
-    );
-
-    const deletedChanges = removed.map((c) => ({
-        action: 'remove' as const,
-        parentID,
-        type: 'alias' as const,
-        old: c.toJSON()
-    }));
-
-    const addedChanges = added.map((c) => ({
+    const addedChanges = findMissing(n, o).map((alias) => ({
         action: 'add' as const,
         parentID,
         type: 'alias' as const,
-        new: c.toJSON()
+        new: alias.toJSON()
     }));
 
-    const updatedChanges = updated.map((c) => ({
-        action: 'update' as const,
+    const deletedChanges = findMissing(o, n).map((alias) => ({
+        action: 'remove' as const,
         parentID,
         type: 'alias' as const,
-        old: c[0].toJSON(),
-        new: c[1].toJSON()
+        old: alias.toJSON()
     }));
 
-    return [...addedChanges, ...updatedChanges, ...deletedChanges];
+    return [...addedChanges, ...deletedChanges];
 }
