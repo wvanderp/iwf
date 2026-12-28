@@ -22,9 +22,6 @@ describe('siteLink diff', () => {
 
         const changes: Changes[] = [
             {
-                action: 'add', parentID: 'Q2', type: 'siteLink', new: { site: 'frwiki', title: 'Monde', badges: [] }
-            },
-            {
                 action: 'add', parentID: 'Q2', type: 'siteLink', new: { site: 'itwiki', title: 'Mondo', badges: [] }
             },
             {
@@ -34,10 +31,10 @@ describe('siteLink diff', () => {
                 action: 'update', parentID: 'Q2', type: 'siteLink', old: { site: 'enwiki', title: 'Earth', badges: [] }, new: { site: 'enwiki', title: 'Earth', badges: ['Q17437796'] }
             },
             {
-                action: 'remove', parentID: 'Q2', type: 'siteLink', old: { site: 'dewiki', title: 'Erde', badges: [] }
+                action: 'update', parentID: 'Q2', type: 'siteLink', old: { site: 'frwiki', title: 'Terre', badges: [] }, new: { site: 'frwiki', title: 'Monde', badges: [] }
             },
             {
-                action: 'remove', parentID: 'Q2', type: 'siteLink', old: { site: 'frwiki', title: 'Terre', badges: [] }
+                action: 'remove', parentID: 'Q2', type: 'siteLink', old: { site: 'dewiki', title: 'Erde', badges: [] }
             }
         ];
         expect(siteLinkDiff(a, b, 'Q2')).toStrictEqual(changes);

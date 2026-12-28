@@ -43,6 +43,12 @@ describe('siteLink', () => {
         });
     });
 
+    describe('internalID', () => {
+        it('should consist of the site and the title', () => {
+            expect(SiteLink.fromString('enwiki', 'Berlin').internalID).toBe('enwiki:Berlin');
+        });
+    });
+
     describe('equals', () => {
         it('should be true if the sites are equal', () => {
             const siteLink = new SiteLink(siteLinkWithOutUrl);

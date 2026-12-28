@@ -19,6 +19,9 @@ export interface SiteLinkChange extends Change {
 /**
  * Finds the added, removed, and changed site links between two arrays.
  *
+ * An item has at most one site link per site, so the site identifies it.
+ * Changing the title or the badges is one update.
+ *
  * @private
  * @param {SiteLink[]} o The old array.
  * @param {SiteLink[]} n The new array.
@@ -29,7 +32,7 @@ export default function siteLinkDiff(o: SiteLink[], n: SiteLink[], parentID: QSt
     const { added, updated, removed } = diffArray(
         o,
         n,
-        'internalID',
+        'site',
         {
             compareFunction: (a: SiteLink, b: SiteLink) => (a.equals(b)),
             updatedValues: diffArray.updatedValues.both
