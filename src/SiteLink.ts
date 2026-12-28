@@ -65,6 +65,7 @@ export default class SiteLink {
 
     /**
      * This function checks if SiteLinks are equal.
+     * The URL is ignored, because Wikidata derives it from the site and the title.
      *
      * @param other The other SiteLink.
      * @returns True if the SiteLinks are equal.
@@ -79,7 +80,6 @@ export default class SiteLink {
             this.site === other.site
             && this.title === other.title
             && arrayEqual(this.badges, other.badges)
-            && this.url === other.url
         );
     }
 
@@ -92,7 +92,7 @@ export default class SiteLink {
         return normalizeOutput({
             site: this.site,
             title: this.title,
-            badges: this.badges,
+            badges: [...this.badges],
             url: this._url
         });
     }

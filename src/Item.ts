@@ -12,7 +12,8 @@ import Label from './Label';
 import SiteLink from './SiteLink';
 import dateFormatter from './utils/dateFormatter';
 import normalizeOutput from './utils/normalizeOutput';
-import arrayEqual, { arrayEqualWith } from './utils/arrayEqual';
+import { arrayEqualWith } from './utils/arrayEqual';
+import groupInOrder from './utils/groupInOrder';
 import { Changes } from './utils/diff/Changes';
 import labelDiff from './utils/diff/labelDiff';
 import aliasDiff from './utils/diff/aliasDiff';
@@ -250,6 +251,10 @@ export default class Item {
     /**
      * Checks if two items are equal.
      *
+     * Compares the contents of the items, including their metadata such as `lastrevid` and `modified`.
+     * The order of labels, descriptions, aliases, statements and sitelinks matters.
+     * To only find out what was edited, use `diff()`.
+     *
      * @param other The other item.
      * @returns True if the items are equal.
      * @example
@@ -278,11 +283,20 @@ export default class Item {
         const idEqual = this.id === other.id;
         const typeEqual = this.type === other.type;
 
-        const labelsEqual = arrayEqual(this.labels, other.labels);
-        const descriptionsEqual = arrayEqual(this.descriptions, other.descriptions);
-        const aliasesEqual = arrayEqual(this.aliases, other.aliases);
+        const labelsEqual = arrayEqualWith(this.labels, other.labels, (a, b) => a.equals(b));
+        const descriptionsEqual = arrayEqualWith(this.descriptions, other.descriptions, (a, b) => a.equals(b));
+        const aliasesEqual = arrayEqualWith(
+            groupInOrder(this.aliases, (alias) => alias.language),
+            groupInOrder(other.aliases, (alias) => alias.language),
+            (a, b) => a.equals(b)
+        );
 
-        const statementsEqual = arrayEqualWith(this.statements, other.statements, (a, b) => a.equals(b));
+        const statementsEqual = arrayEqualWith(
+            groupInOrder(this.statements, (statement) => statement.mainsnak.property),
+            groupInOrder(other.statements, (statement) => statement.mainsnak.property),
+            (a, b) => a.equals(b)
+        );
+        const sitelinksEqual = arrayEqualWith(this.sitelinks, other.sitelinks, (a, b) => a.equals(b));
 
         return pageidEqual
             && nsEqual
@@ -294,7 +308,8 @@ export default class Item {
             && labelsEqual
             && descriptionsEqual
             && aliasesEqual
-            && statementsEqual;
+            && statementsEqual
+            && sitelinksEqual;
     }
 
     /**

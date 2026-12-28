@@ -3,6 +3,7 @@ import { ReferenceSchema } from '@wvanderp/wikibase-datamodel-types/zod';
 import { Reference as WikidataReference, ReferenceSnaks as wikidataReferenceSnaks, Snaks } from './types/wikidata';
 import Snak from './Snak';
 import arrayEqual, { arrayEqualWith } from './utils/arrayEqual';
+import groupInOrder from './utils/groupInOrder';
 import normalizeOutput from './utils/normalizeOutput';
 import snakGenerator from './utils/snakGenerator';
 import sha256 from './utils/hash';
@@ -48,7 +49,7 @@ export default class Reference {
     constructor(reference: WikidataReference) {
         ReferenceSchema.parse(reference);
         this.hash = reference.hash;
-        this.snaksOrder = reference['snaks-order'];
+        this.snaksOrder = reference['snaks-order'] && [...reference['snaks-order']];
 
         this.snaks = Object.values(reference.snaks)
             .flat()
@@ -82,7 +83,7 @@ export default class Reference {
                     (accumulator, value) => groupByPropertyReducer(accumulator, value),
                     {}
                 ),
-            'snaks-order': this.snaksOrder
+            'snaks-order': this.snaksOrder && [...this.snaksOrder]
         });
     }
 
@@ -104,7 +105,11 @@ export default class Reference {
      *   reference.equals(reference2); // false
      */
     equals(other: Reference): boolean {
-        return arrayEqualWith(this.snaks, other.snaks, (a: Snak, b: Snak) => a.equals(b))
+        return arrayEqualWith(
+            groupInOrder(this.snaks, (snak) => snak.property),
+            groupInOrder(other.snaks, (snak) => snak.property),
+            (a: Snak, b: Snak) => a.equals(b)
+        )
             && arrayEqual(this.snaksOrder, other.snaksOrder)
             && this.hash === other.hash;
     }

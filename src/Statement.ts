@@ -6,6 +6,7 @@ import Snak from './Snak';
 import { Snaks } from './types/SnaksType';
 import { PString } from './types/strings';
 import arrayEqual, { arrayEqualWith } from './utils/arrayEqual';
+import groupInOrder from './utils/groupInOrder';
 import normalizeOutput from './utils/normalizeOutput';
 import snakGenerator from './utils/snakGenerator';
 import sha256 from './utils/hash';
@@ -48,7 +49,7 @@ export default class Statement {
             .flat()
             .map((snak) => snakGenerator(snak));
 
-        this.qualifiersOrder = statement['qualifiers-order'] ?? [];
+        this.qualifiersOrder = [...(statement['qualifiers-order'] ?? [])];
 
         this.rank = statement.rank;
         this.mainsnak = snakGenerator(statement.mainsnak);
@@ -107,7 +108,7 @@ export default class Statement {
             mainsnak: this.mainsnak.toJSON(),
             type: this.type,
             qualifiers: Object.keys(qualifiers).length === 0 ? undefined : qualifiers,
-            'qualifiers-order': this.qualifiersOrder.length === 0 ? undefined : this.qualifiersOrder,
+            'qualifiers-order': this.qualifiersOrder.length === 0 ? undefined : [...this.qualifiersOrder],
             id: this.id,
             rank: this.rank,
             references: references.length === 0 ? undefined : references
@@ -152,7 +153,11 @@ export default class Statement {
             other.references,
             (a: Reference, b: Reference) => a.equals(b)
         );
-        const qualifiersEqual = arrayEqualWith(this.qualifiers, other.qualifiers, (a: Snak, b: Snak) => a.equals(b));
+        const qualifiersEqual = arrayEqualWith(
+            groupInOrder(this.qualifiers, (snak) => snak.property),
+            groupInOrder(other.qualifiers, (snak) => snak.property),
+            (a: Snak, b: Snak) => a.equals(b)
+        );
 
         return idEqual
             && typeEqual
