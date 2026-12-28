@@ -164,9 +164,8 @@ export default class WikibaseFormSnak extends Snak {
      *   }
      */
     equals(other: WikibaseFormSnak): boolean {
-        return this._lexemeId === other._lexemeId
-            && this._formId === other._formId
-            && this.property === other.property;
+        return this.equalsWith(other, () => this._lexemeId === other._lexemeId
+            && this._formId === other._formId);
     }
 
     /**

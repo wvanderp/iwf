@@ -106,7 +106,7 @@ export default class EntitySchemaSnak extends Snak {
      *   }
      */
     equals(other: EntitySchemaSnak): boolean {
-        return this._numericID === other._numericID && this.property === other.property;
+        return this.equalsWith(other, () => this._numericID === other._numericID);
     }
 
     /**

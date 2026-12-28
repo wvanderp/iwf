@@ -92,4 +92,22 @@ export default abstract class Snak {
      * @returns {boolean} True if the Snaks are equal.
      */
     abstract equals(other: Snak): boolean;
+
+    /**
+     * Compares everything that all snaks have in common, and the values only when there are any.
+     * Every `equals()` goes through this method, so that no datatype can forget the snaktype:
+     * "unknown value" (somevalue) and "no value" (novalue) are different statements of fact.
+     *
+     * @param other The other snak to compare with.
+     * @param valuesEqual Compares the datatype-specific values. Only called when both snaks have a value.
+     * @returns True if the snaks are equal.
+     * @example
+     *     return this.equalsWith(other, () => this.value === other.value);
+     */
+    protected equalsWith(other: Snak, valuesEqual: () => boolean): boolean {
+        return this.snaktype === other.snaktype
+            && this.property === other.property
+            && this.datatype === other.datatype
+            && (!this.hasValue || valuesEqual());
+    }
 }

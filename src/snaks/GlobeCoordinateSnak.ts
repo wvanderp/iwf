@@ -85,11 +85,10 @@ export default class GlobeCoordinateSnak extends Snak {
      *   }
      */
     equals(other: GlobeCoordinateSnak): boolean {
-        return this.latitude === other.latitude
+        return this.equalsWith(other, () => this.latitude === other.latitude
             && this.longitude === other.longitude
             && this.altitude === other.altitude
             && this.precision === other.precision
-            && this.globe === other.globe
-            && this.property === other.property;
+            && this.globe === other.globe);
     }
 }

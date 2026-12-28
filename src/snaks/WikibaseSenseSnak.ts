@@ -132,9 +132,8 @@ export default class WikibaseSenseSnak extends Snak {
      *   }
      */
     equals(other: WikibaseSenseSnak): boolean {
-        return this._lexemeId === other._lexemeId
-            && this._senseId === other._senseId
-            && this.property === other.property;
+        return this.equalsWith(other, () => this._lexemeId === other._lexemeId
+            && this._senseId === other._senseId);
     }
 
     /**

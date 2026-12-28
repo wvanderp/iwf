@@ -62,7 +62,7 @@ export default class ExternalIdentifierSnak extends Snak {
      *   }
      */
     equals(other: ExternalIdentifierSnak): boolean {
-        return this.id === other.id && this.property === other.property;
+        return this.equalsWith(other, () => this.id === other.id);
     }
 
     /**

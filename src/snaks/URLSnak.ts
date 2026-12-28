@@ -78,7 +78,7 @@ export default class URLSnak extends Snak {
      *   }
      */
     equals(other: URLSnak): boolean {
-        return this.url === other.url && this.property === other.property;
+        return this.equalsWith(other, () => this.url === other.url);
     }
 
     /**

@@ -197,11 +197,10 @@ export default class QuantitySnak extends Snak {
      *   }
      */
     equals(other: QuantitySnak): boolean {
-        return this._amount === other._amount
+        return this.equalsWith(other, () => this._amount === other._amount
             && this._upperBound === other._upperBound
             && this._lowerBound === other._lowerBound
-            && this.unit === other.unit
-            && this.property === other.property;
+            && this.unit === other.unit);
     }
 
     /**

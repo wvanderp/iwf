@@ -71,6 +71,6 @@ export default class GeoShapeSnak extends Snak {
      *   }
      */
     equals(other: GeoShapeSnak): boolean {
-        return this.fileName === other.fileName && this.property === other.property;
+        return this.equalsWith(other, () => this.fileName === other.fileName);
     }
 }

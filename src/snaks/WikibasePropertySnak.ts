@@ -111,6 +111,6 @@ export default class WikibasePropertySnak extends Snak {
      *   }
      */
     equals(other: WikibasePropertySnak): boolean {
-        return this._numericID === other._numericID && this.property === other.property;
+        return this.equalsWith(other, () => this._numericID === other._numericID);
     }
 }

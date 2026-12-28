@@ -67,6 +67,6 @@ export default class TabularDataSnak extends Snak {
      *   }
      */
     equals(other: TabularDataSnak): boolean {
-        return this.value === other.value && this.property === other.property;
+        return this.equalsWith(other, () => this.value === other.value);
     }
 }

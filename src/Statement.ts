@@ -145,8 +145,8 @@ export default class Statement {
         const typeEqual = this.type === other.type;
         const rankEqual = this.rank === other.rank;
         const qualifiersOrderEqual = arrayEqual(this.qualifiersOrder, other.qualifiersOrder);
-        // @ts-expect-error
-        const snakEqual = this.mainsnak.datatype === other.mainsnak.datatype && this.mainsnak.equals(other.mainsnak);
+        // Compare as plain snaks, because TypeScript cannot call equals() on a union of all snak classes.
+        const snakEqual = (this.mainsnak as Snak).equals(other.mainsnak);
         const referencesEqual = arrayEqualWith(
             this.references,
             other.references,

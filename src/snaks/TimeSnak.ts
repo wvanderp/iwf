@@ -105,13 +105,12 @@ export default class TimeSnak extends Snak {
      *   }
      */
     equals(other: TimeSnak): boolean {
-        return this.time === other.time
+        return this.equalsWith(other, () => this.time === other.time
             && this.timezone === other.timezone
             && this.before === other.before
             && this.after === other.after
             && this.precision === other.precision
-            && this.calendarmodel === other.calendarmodel
-            && this.property === other.property;
+            && this.calendarmodel === other.calendarmodel);
     }
 
     /**

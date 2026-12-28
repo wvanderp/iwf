@@ -80,7 +80,7 @@ export default class CommonsMediaSnak extends Snak {
      *   }
      */
     equals(other: CommonsMediaSnak): boolean {
-        return this.fileName === other.fileName && this.property === other.property;
+        return this.equalsWith(other, () => this.fileName === other.fileName);
     }
 
     /**

@@ -107,7 +107,7 @@ export default class WikibaseLexemeSnak extends Snak {
      *   }
      */
     equals(other: WikibaseLexemeSnak): boolean {
-        return this._numericID === other._numericID && this.property === other.property;
+        return this.equalsWith(other, () => this._numericID === other._numericID);
     }
 
     /**

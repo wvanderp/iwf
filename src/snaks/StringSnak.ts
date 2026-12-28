@@ -59,7 +59,7 @@ export default class StringSnak extends Snak {
      *    }
      */
     equals(other: StringSnak): boolean {
-        return this.value === other.value && this.property === other.property;
+        return this.equalsWith(other, () => this.value === other.value);
     }
 
     /**

@@ -68,9 +68,8 @@ export default class MonolingualTextSnak extends Snak {
      *   }
      */
     equals(other: MonolingualTextSnak): boolean {
-        return this.text === other.text
-            && this.language === other.language
-            && this.property === other.property;
+        return this.equalsWith(other, () => this.text === other.text
+            && this.language === other.language);
     }
 
     /**
