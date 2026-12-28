@@ -1,5 +1,3 @@
-import diffArray from '@wvanderp/diff-arrays-of-objects';
-
 import {
     Statement as wikidataStatement
 } from '../../types/wikidata';
@@ -16,20 +14,22 @@ export interface StatementChange extends Change {
     new?: wikidataStatement;
 }
 
-/** A statement that exists on Wikidata, and therefore has an ID. */
-type ExistingStatement = Statement & { id: string };
-
 /**
- * Checks if a statement already exists on Wikidata.
+ * Indexes the statements that exist on Wikidata, and therefore have an ID.
+ * The property is part of the key, because Wikibase never changes the property of a statement.
  *
  * @private
- * @param statement The statement to check.
- * @returns True if the statement has an ID.
+ * @param statements The statements to index.
+ * @returns The statements by ID and property.
  * @example
- *     const existing = statements.filter(isExisting);
+ *     const existing = indexExisting(item.statements);
  */
-function isExisting(statement: Statement): statement is ExistingStatement {
-    return statement.id !== undefined;
+function indexExisting(statements: Statement[]): Map<string, Statement> {
+    return new Map(
+        statements
+            .filter((statement) => statement.id)
+            .map((statement) => [`${statement.id}:${statement.mainsnak.property}`, statement])
+    );
 }
 
 /**
@@ -58,6 +58,8 @@ function withoutCounterpart(statements: Statement[], others: Statement[]): State
  * Finds the added, removed, and changed statements between two arrays.
  *
  * Statements with an ID are matched by that ID, so any edit to them is one update.
+ * The exception is moving one to another property. Wikibase does not support that,
+ * so it is an addition and a removal.
  *
  * Statements without an ID have no identity besides their content. They are paired with equal
  * statements without an ID, one to one: going from one to three equal statements is two additions.
@@ -71,39 +73,40 @@ function withoutCounterpart(statements: Statement[], others: Statement[]): State
  * @returns {StatementChange[]} The changes from the old array to the new array.
  */
 export default function statementDiff(o: Statement[], n: Statement[], parentID: QString | 'unknown'): StatementChange[] {
-    const { added, updated, removed } = diffArray(
-        o.filter(isExisting),
-        n.filter(isExisting),
-        'id',
-        {
-            compareFunction: (a: Statement, b: Statement) => (a.equals(b)),
-            updatedValues: diffArray.updatedValues.both
-        }
-    );
+    const oldExisting = indexExisting(o);
+    const newExisting = indexExisting(n);
+    const oldWithoutId = o.filter((statement) => !statement.id);
+    const newWithoutId = n.filter((statement) => !statement.id);
 
-    const oldWithoutId = o.filter((statement) => !isExisting(statement));
-    const newWithoutId = n.filter((statement) => !isExisting(statement));
+    const added = [...newExisting].filter(([key]) => !oldExisting.has(key)).map(([, statement]) => statement);
+    const removed = [...oldExisting].filter(([key]) => !newExisting.has(key)).map(([, statement]) => statement);
 
-    const deletedChanges = [...removed, ...withoutCounterpart(oldWithoutId, newWithoutId)].map((c) => ({
-        action: 'remove' as const,
-        parentID,
-        type: 'statement' as const,
-        old: c.toJSON()
-    }));
-
-    const addedChanges = [...added, ...withoutCounterpart(newWithoutId, oldWithoutId)].map((c) => ({
+    const addedChanges = [...added, ...withoutCounterpart(newWithoutId, oldWithoutId)].map((statement) => ({
         action: 'add' as const,
         parentID,
         type: 'statement' as const,
-        new: c.toJSON()
+        new: statement.toJSON()
     }));
 
-    const updatedChanges = updated.map((c) => ({
-        action: 'update' as const,
+    const updatedChanges: StatementChange[] = [];
+    for (const [key, statement] of newExisting) {
+        const previous = oldExisting.get(key);
+        if (previous !== undefined && !previous.equals(statement)) {
+            updatedChanges.push({
+                action: 'update',
+                parentID,
+                type: 'statement',
+                old: previous.toJSON(),
+                new: statement.toJSON()
+            });
+        }
+    }
+
+    const deletedChanges = [...removed, ...withoutCounterpart(oldWithoutId, newWithoutId)].map((statement) => ({
+        action: 'remove' as const,
         parentID,
         type: 'statement' as const,
-        old: c[0].toJSON(),
-        new: c[1].toJSON()
+        old: statement.toJSON()
     }));
 
     return [...addedChanges, ...updatedChanges, ...deletedChanges];

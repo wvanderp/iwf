@@ -318,6 +318,7 @@ export default class Item {
      * Each part of an item is matched by what identifies it on Wikidata:
      * - Labels and descriptions by language, and sitelinks by site. Editing one is one `update`.
      * - Statements by statement ID. Editing the rank, value, qualifiers or references is one `update`.
+     *   Moving one to another property is an `add` and a `remove`, because Wikibase does not support it.
      * - Statements without an ID by their content, one to one. Editing one is an `add` and a `remove`,
      *   and equal statements are counted separately.
      * - Aliases by language and value. Renaming one is an `add` and a `remove`, never an `update`.

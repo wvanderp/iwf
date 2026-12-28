@@ -94,6 +94,9 @@ export function generateURL(server: string, isNewItem: boolean, origin?: string)
 /**
  * Applies statement removals to the upload payload.
  *
+ * A statement that moved to another property is removed under its old property. Wikibase rejects its
+ * ID in combination with another property, so the moved statement is sent without one, as a new statement.
+ *
  * @param json The upload payload to mutate.
  * @param diffs The item diffs to apply.
  * @example
@@ -101,6 +104,11 @@ export function generateURL(server: string, isNewItem: boolean, origin?: string)
  */
 function applyRemovedStatements(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
     const removedStatements = diffs.filter((diff) => isStatementChange(diff) && diff.action === 'remove') as StatementChange[];
+
+    const removedIds = new Set(removedStatements.map((change) => change.old?.id));
+    for (const statement of Object.values(json.claims).flat()) {
+        if (removedIds.has(statement.id)) delete (statement as Partial<typeof statement>).id;
+    }
 
     for (const removedStatement of removedStatements) {
         if (!removedStatement.old?.id) {

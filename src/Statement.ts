@@ -142,29 +142,18 @@ export default class Statement {
      *   }
      */
     equals(other: Statement): boolean {
-        const idEqual = this.id === other.id;
-        const typeEqual = this.type === other.type;
-        const rankEqual = this.rank === other.rank;
-        const qualifiersOrderEqual = arrayEqual(this.qualifiersOrder, other.qualifiersOrder);
-        // Compare as plain snaks, because TypeScript cannot call equals() on a union of all snak classes.
-        const snakEqual = (this.mainsnak as Snak).equals(other.mainsnak);
-        const referencesEqual = arrayEqualWith(
-            this.references,
-            other.references,
-            (a: Reference, b: Reference) => a.equals(b)
-        );
-        const qualifiersEqual = arrayEqualWith(
-            groupInOrder(this.qualifiers, (snak) => snak.property),
-            groupInOrder(other.qualifiers, (snak) => snak.property),
-            (a: Snak, b: Snak) => a.equals(b)
-        );
-
-        return idEqual
-            && typeEqual
-            && rankEqual
-            && qualifiersOrderEqual
-            && snakEqual
-            && referencesEqual
-            && qualifiersEqual;
+        // The cheap comparisons come first, because diffs compare many statements that differ
+        return this.id === other.id
+            && this.type === other.type
+            && this.rank === other.rank
+            // Compare as plain snaks, because TypeScript cannot call equals() on a union of all snak classes.
+            && (this.mainsnak as Snak).equals(other.mainsnak)
+            && arrayEqual(this.qualifiersOrder, other.qualifiersOrder)
+            && arrayEqualWith(this.references, other.references, (a, b) => a.equals(b))
+            && arrayEqualWith(
+                groupInOrder(this.qualifiers, (snak) => snak.property),
+                groupInOrder(other.qualifiers, (snak) => snak.property),
+                (a, b) => a.equals(b)
+            );
     }
 }

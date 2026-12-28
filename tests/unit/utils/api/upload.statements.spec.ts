@@ -87,6 +87,25 @@ describe('editing existing statements', () => {
         expect(original.diff(editedAfterRead)).toHaveLength(1);
     });
 
+    // The outcome must not depend on whether the new property comes before or after the old one
+    it.each(['P1', 'P99'] as const)('replaces a statement that moves to %s', async (property) => {
+        const edited = new Item(original.toJSON());
+        edited.statements[0].mainsnak = WikibaseItemSnak.fromID(property, 'Q5');
+        const moved = edited.statements[0].toJSON();
+
+        expect(original.diff(edited)).toStrictEqual([
+            { type: 'statement', action: 'add', parentID: 'Q42', new: moved },
+            { type: 'statement', action: 'remove', parentID: 'Q42', old: original.statements[0].toJSON() }
+        ]);
+        // Wikibase rejects a known ID with another property, so the statement is sent as a new one
+        const { id, ...movedWithoutId } = moved;
+        const payload = await uploadPayload(original, edited);
+        expect(payload.claims).toStrictEqual({
+            P31: [original.statements[1].toJSON(), { id, remove: '' }],
+            [property]: [movedWithoutId]
+        });
+    });
+
     it('does not depend on the order of the statements', () => {
         const edited = new Item(original.toJSON());
         edited.statements.reverse();
@@ -113,6 +132,15 @@ describe('statements without an ID', () => {
             { ...change, action: 'remove', old: statement }
         ]);
         expect(threeTimes.diff(new Item(threeTimes.toJSON()))).toStrictEqual([]);
+    });
+
+    it('treats an empty ID as no ID', () => {
+        const item = createItem(
+            createStatement(WikibaseItemSnak.fromID('P31', 'Q5'), ''),
+            createStatement(WikibaseItemSnak.fromID('P31', 'Q6'), '')
+        );
+
+        expect(item.diff(new Item(item.toJSON()))).toStrictEqual([]);
     });
 
     it('adds a new statement next to an equal existing one', async () => {

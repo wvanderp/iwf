@@ -94,8 +94,9 @@ console.log(original.diff(edited));
 Versions up to 3.3.0 reported an edited statement or sitelink title as `add` and `remove`. If your code
 combines those into an edit, handle `update` instead.
 
-Keep the ID when you edit a statement. To move a value to another property, remove the statement and add a
-new one without an ID, because Wikibase does not allow changing the property of an existing statement.
+Keep the ID when you edit a statement, and clear it (`statement.id = undefined`) when you copy one to add
+a second statement. Wikibase cannot change the property of an existing statement, so moving one to another
+property is reported as `add` and `remove`, and uploaded as a new statement with a new ID.
 
 ## Wikidata input validation
 
