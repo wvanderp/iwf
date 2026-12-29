@@ -401,11 +401,12 @@ async function sendEdit(
         }
     };
 
-    const { data: responseData } = await callServer(
+    const response = await callServer(
         'The upload', () => axiosInstance<WbeditentityResponse>(editEntityConfig)
     );
+    const { data: responseData } = response;
 
-    throwAPIError(responseData, 'The upload was rejected by the API.');
+    throwAPIError(response, 'The upload was rejected by the API.');
 
     if (
         responseData?.success !== 1

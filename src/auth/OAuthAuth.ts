@@ -323,7 +323,7 @@ export default class OAuthAuth implements AuthProvider {
             `${apiURL}?${parameters.toString()}`,
             { headers: { Authorization: `Bearer ${token}` } }
         ));
-        throwAPIError(response.data, 'The request for a CSRF token was rejected by the API.');
+        throwAPIError(response, 'The request for a CSRF token was rejected by the API.');
 
         const csrfToken = response.data?.query?.tokens?.csrftoken;
 

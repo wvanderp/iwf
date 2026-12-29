@@ -1,10 +1,10 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosResponse } from 'axios';
 
 import {
     APIError, findErrorCode, IWFError, mapAPIError, NetworkError, NotLoggedInError, PermissionDeniedError,
     RateLimitedError
 } from '../../auth/errors';
-import { parseRetryAfter } from '../../auth/utilities';
+import { retryAfterFromHeaders } from '../../auth/utilities';
 import isBrowser from '../isBrowser';
 
 /** The error in a response of the MediaWiki API. */
@@ -53,9 +53,7 @@ export function mapAxiosError({ response, code }: AxiosError, action: string): I
     if (status === 401) return new NotLoggedInError(message, { status });
     if (status === 403) return new PermissionDeniedError(message, { status });
     if (status === 429) {
-        const retryAfter: unknown = response.headers['retry-after'];
-        const seconds = typeof retryAfter === 'string' ? parseRetryAfter(retryAfter) : undefined;
-        return new RateLimitedError(message, seconds, { status });
+        return new RateLimitedError(message, retryAfterFromHeaders(response.headers), { status });
     }
     // The same request can work later when the server has a problem, but not when it refused the request
     return status >= 500 ? new NetworkError(message, { status }) : new APIError(message, undefined, { status });
@@ -84,13 +82,18 @@ export default async function callServer<T>(action: string, send: () => Promise<
  * Throws the error that the MediaWiki API reports in a successful response.
  *
  * @private
- * @param data The response, which can be anything if the server does not behave.
+ * @param response The response. Its data can be anything if the server does not behave.
  * @param message The message of the error. Texts of the API are not used, because they may repeat credentials.
  * @throws {IWFError} If the API reports an error.
  * @example
- *     throwAPIError(response.data, 'The upload was rejected by the API.');
+ *     throwAPIError(response, 'The upload was rejected by the API.');
  */
-export function throwAPIError(data: APIErrorResponse | undefined, message: string): void {
+export function throwAPIError(
+    { data, headers }: Pick<AxiosResponse<APIErrorResponse | undefined>, 'data' | 'headers'>,
+    message: string
+): void {
     const { code, messages } = data?.error ?? {};
-    if (typeof code === 'string') throw mapAPIError(findErrorCode({ code, messages }), message);
+    if (typeof code === 'string') {
+        throw mapAPIError(findErrorCode({ code, messages }), message, undefined, retryAfterFromHeaders(headers));
+    }
 }

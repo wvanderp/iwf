@@ -105,12 +105,12 @@ export default class BotPasswordAuth implements AuthProvider {
         const parameters = stringify({
             action: 'query', meta: 'tokens', type, format: 'json'
         });
-        const { data } = await callServer(
+        const response = await callServer(
             `Requesting a ${type} token`,
             () => this.axiosInstance.get<TokenResponse | undefined>(`${apiURL}?${parameters}`)
         );
-        throwAPIError(data, `The request for a ${type} token was rejected by the API.`);
-        return data?.query?.tokens;
+        throwAPIError(response, `The request for a ${type} token was rejected by the API.`);
+        return response.data?.query?.tokens;
     }
 
     /**
@@ -139,7 +139,7 @@ export default class BotPasswordAuth implements AuthProvider {
         }
 
         // Step 2: Perform login
-        const { data } = await callServer('The login', () => this.axiosInstance.post<LoginResponse | undefined>(
+        const response = await callServer('The login', () => this.axiosInstance.post<LoginResponse | undefined>(
             apiURL,
             stringify({
                 action: 'login',
@@ -152,10 +152,10 @@ export default class BotPasswordAuth implements AuthProvider {
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
             }
         ));
-        throwAPIError(data, 'The login was rejected by the API.');
-        if (!data?.login) throw new APIError('The login returned an invalid API response.');
+        throwAPIError(response, 'The login was rejected by the API.');
+        if (!response.data?.login) throw new APIError('The login returned an invalid API response.');
 
-        const { result, reason } = data.login;
+        const { result, reason } = response.data.login;
         if (result !== 'Success') {
             throw new PermissionDeniedError(
                 reason ? `Login failed: ${result} - ${reason}` : `Login failed: ${result}`,
