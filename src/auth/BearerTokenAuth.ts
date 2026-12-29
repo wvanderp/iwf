@@ -1,5 +1,8 @@
 import axios, { AxiosInstance } from 'axios';
 
+import { mapAxiosError } from '../utils/api/callServer';
+import requireUserAgent from '../utils/requireUserAgent';
+
 import { AuthProvider, BearerTokenConfig } from './types';
 import { APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, findErrorCode, mapAPIError } from './errors';
 
@@ -41,7 +44,7 @@ export default class BearerTokenAuth implements AuthProvider {
             throw new TypeError('expiresAt must be a finite Unix timestamp in seconds.');
         }
         this.#accessToken = config.accessToken;
-        this.userAgent = config.userAgent;
+        this.userAgent = requireUserAgent(config.userAgent);
         this.expiresAt = config.expiresAt;
         this.axiosInstance = axios.create({
             timeout: 30000,
@@ -87,9 +90,9 @@ export default class BearerTokenAuth implements AuthProvider {
                 if (error.response?.status === 403) {
                     throw new PermissionDeniedError('Bearer authentication was denied. Check token permissions.');
                 }
+                throw mapAxiosError(error, 'The authenticated request');
             }
-            // Axios errors retain Authorization headers in config/request and may echo tokens
-            // in message/response/cause. Discard the entire original error, rather than redacting fields.
+            // Any other error may echo tokens too, so the original is discarded instead of redacted.
             throw new NetworkError('Authenticated HTTP request failed.');
         });
     }

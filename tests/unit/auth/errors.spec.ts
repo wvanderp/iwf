@@ -212,3 +212,10 @@ describe('mapAPIError', () => {
         expect(error.title).toBe('Q42');
     });
 });
+
+it.each(['invalid_token', 'mwoauth-invalid-authorization'])('maps %s to an expired login', (code) => {
+    const error = mapAPIError(code, 'The token was rejected');
+
+    expect(error).toBeInstanceOf(AuthExpiredError);
+    expect(error.details).toStrictEqual({ apiCode: code });
+});

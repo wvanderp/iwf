@@ -1,32 +1,18 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { stringify } from 'qs';
 
+import callServer, { APIErrorResponse, throwAPIError } from '../utils/api/callServer';
+import requireUserAgent from '../utils/requireUserAgent';
+
 import { AuthProvider, BotPasswordConfig } from './types';
-import { NotLoggedInError, PermissionDeniedError } from './errors';
+import { APIError, NotLoggedInError, PermissionDeniedError } from './errors';
 
-interface LoginTokenResponse {
-    query: {
-        tokens: {
-            logintoken: string;
-        };
-    };
+interface TokenResponse extends APIErrorResponse {
+    query?: { tokens?: { logintoken?: string; csrftoken?: string } };
 }
 
-interface LoginResponse {
-    login: {
-        result: string;
-        reason?: string;
-        lguserid?: number;
-        lgusername?: string;
-    };
-}
-
-interface CsrfTokenResponse {
-    query: {
-        tokens: {
-            csrftoken: string;
-        };
-    };
+interface LoginResponse extends APIErrorResponse {
+    login?: { result: string; reason?: string };
 }
 
 /**
@@ -67,7 +53,7 @@ export default class BotPasswordAuth implements AuthProvider {
 
         this.username = config.username;
         this.password = config.password;
-        this.userAgent = config.userAgent;
+        this.userAgent = requireUserAgent(config.userAgent);
 
         this.axiosInstance = axios.create({
             timeout: 30000,
@@ -103,10 +89,37 @@ export default class BotPasswordAuth implements AuthProvider {
     }
 
     /**
+     * Requests a token
+     *
+     * @param apiURL The URL of the API
+     * @param type The type of the token
+     * @returns The tokens in the response, or undefined if it has none
+     * @throws {IWFError} If the request fails
+     * @example
+     *   const tokens = await this.requestTokens(apiURL, 'csrf');
+     */
+    private async requestTokens(
+        apiURL: string,
+        type: 'login' | 'csrf'
+    ): Promise<NonNullable<TokenResponse['query']>['tokens']> {
+        const parameters = stringify({
+            action: 'query', meta: 'tokens', type, format: 'json'
+        });
+        const { data } = await callServer(
+            `Requesting a ${type} token`,
+            () => this.axiosInstance.get<TokenResponse | undefined>(`${apiURL}?${parameters}`)
+        );
+        throwAPIError(data, `The request for a ${type} token was rejected by the API.`);
+        return data?.query?.tokens;
+    }
+
+    /**
      * Ensures the user is logged in to the specified site
      *
      * @param site The site URL
      * @returns Resolves when logged in
+     * @throws {PermissionDeniedError} If the username or password is wrong
+     * @throws {IWFError} If the login fails for another reason
      * @example
      *   await botAuth.ensureLoggedIn('https://en.wikipedia.org');
      */
@@ -119,22 +132,14 @@ export default class BotPasswordAuth implements AuthProvider {
         const apiURL = `${siteURL.origin}/w/api.php`;
 
         // Step 1: Get login token
-        const tokenResponse = await this.axiosInstance.get<LoginTokenResponse>(
-            `${apiURL}?${stringify({
-                action: 'query',
-                meta: 'tokens',
-                type: 'login',
-                format: 'json'
-            })}`
-        );
-
-        const loginToken = tokenResponse.data.query.tokens.logintoken;
+        const loginTokens = await this.requestTokens(apiURL, 'login');
+        const loginToken = loginTokens?.logintoken;
         if (!loginToken) {
             throw new NotLoggedInError('Failed to obtain login token');
         }
 
         // Step 2: Perform login
-        const loginResponse = await this.axiosInstance.post<LoginResponse>(
+        const { data } = await callServer('The login', () => this.axiosInstance.post<LoginResponse | undefined>(
             apiURL,
             stringify({
                 action: 'login',
@@ -146,9 +151,11 @@ export default class BotPasswordAuth implements AuthProvider {
             {
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
             }
-        );
+        ));
+        throwAPIError(data, 'The login was rejected by the API.');
+        if (!data?.login) throw new APIError('The login returned an invalid API response.');
 
-        const { result, reason } = loginResponse.data.login;
+        const { result, reason } = data.login;
         if (result !== 'Success') {
             throw new PermissionDeniedError(
                 reason ? `Login failed: ${result} - ${reason}` : `Login failed: ${result}`,
@@ -164,6 +171,7 @@ export default class BotPasswordAuth implements AuthProvider {
      *
      * @param site The site URL
      * @returns The CSRF token
+     * @throws {IWFError} If the login or the request fails
      * @example
      *   const csrfToken = await botAuth.getCsrfToken('https://en.wikipedia.org');
      */
@@ -178,16 +186,8 @@ export default class BotPasswordAuth implements AuthProvider {
         const siteURL = new URL(site);
         const apiURL = `${siteURL.origin}/w/api.php`;
 
-        const response = await this.axiosInstance.get<CsrfTokenResponse>(
-            `${apiURL}?${stringify({
-                action: 'query',
-                meta: 'tokens',
-                type: 'csrf',
-                format: 'json'
-            })}`
-        );
-
-        const csrfToken = response.data.query.tokens.csrftoken;
+        const tokens = await this.requestTokens(apiURL, 'csrf');
+        const csrfToken = tokens?.csrftoken;
         if (!csrfToken || csrfToken === '+\\') {
             throw new NotLoggedInError('Failed to obtain CSRF token - may not be logged in');
         }

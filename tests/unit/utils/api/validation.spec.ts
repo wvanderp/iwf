@@ -57,7 +57,9 @@ describe('Wikidata validation at API boundaries', () => {
         const editedSnak = item.statements[0].mainsnak as URLSnak;
         editedSnak.url = undefined;
 
-        await expect(upload(item, { anonymous: true, summary: 'invalid snak' })).rejects.toThrow();
+        await expect(upload(item, {
+            anonymous: true, summary: 'invalid snak', userAgent: 'validation-tests/1.0'
+        })).rejects.toThrow();
         expect(mock.history.post).toHaveLength(0);
     });
 
@@ -68,7 +70,9 @@ describe('Wikidata validation at API boundaries', () => {
     ])('validates the entity in successful edit responses', async (entity) => {
         mock.onPost().reply(200, { success: 1, entity });
 
-        await expect(upload(Item.fromNothing(), { anonymous: true, summary: 'create item' })).rejects.toThrow();
+        await expect(upload(Item.fromNothing(), {
+            anonymous: true, summary: 'create item', userAgent: 'validation-tests/1.0'
+        })).rejects.toThrow();
         expect(mock.history.post).toHaveLength(1);
     });
 });

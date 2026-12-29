@@ -28,7 +28,8 @@ Wikidata is a free knowledge base that anyone can edit, serving as a central sto
 pnpm add iwf
 ```
 
-You can easily request an item from Wikidata and list all the labels. For example, Q42 represents Douglas Adams in Wikidata:
+You can easily request an item from Wikidata and list all the labels. For example, Q42 represents Douglas Adams in Wikidata.
+The `userAgent` is required, because Wikimedia asks every application to identify itself:
 
 ```typescript
 import { requestItem } from 'iwf';
@@ -141,7 +142,7 @@ function describe(conflict: MergeConflict): string {
 ```typescript
 import { checkForConflicts, requestItem } from 'iwf';
 
-const conflicts = checkForConflicts(item, await requestItem('Q42')); // [] if there are none
+const conflicts = checkForConflicts(item, await requestItem('Q42', { userAgent: 'YourApp/1.0' })); // [] if there are none
 ```
 
 ### Saving unfinished edits
@@ -176,7 +177,7 @@ do not conflict with yours are kept. If the item does not remember how it was fe
 ```typescript
 import { Item, requestItem } from 'iwf';
 
-const original = await requestItem('Q42');
+const original = await requestItem('Q42', { userAgent: 'YourApp/1.0' });
 const edited = new Item(original.toJSON());
 edited.statements[0].rank = 'preferred';
 
@@ -284,14 +285,14 @@ No refresh is attempted. Create a new provider with a replacement access token a
 
 - HTTP 401 and the API codes `invalid_token` and `mwoauth-invalid-authorization` throw `AuthExpiredError` and invalidate the access token.
 - Session assertion failures such as `assertuserfailed` throw `NotLoggedInError`; they do not permanently invalidate the access token.
-- HTTP 403 throws `PermissionDeniedError`. Other HTTP failures throw `NetworkError`.
+- HTTP 403 throws `PermissionDeniedError`. Other failures are the same as [everywhere else](#errors).
 - A `badtoken` response throws `PermissionDeniedError` and clears the bearer provider's cached CSRF token for that site. The next explicit upload or `getCsrfToken()` call fetches a fresh CSRF token. IWF does not retry the failed write automatically.
 
 Bearer errors omit raw Axios configs, responses, and causes to protect credentials. API errors use fixed messages and omit raw API descriptions and details.
 
 ## Upload options and errors
 
-`AuthProvider` and `UploadOptions` are exported for custom providers and typed integrations. Only `summary` and either `auth` or `anonymous` are required.
+`AuthProvider` and `UploadOptions` are exported for custom providers and typed integrations. Only `summary` and either `auth`, or `anonymous` with a `userAgent`, are required.
 
 ### Statement IDs
 
@@ -314,6 +315,32 @@ Supplying `baseRevisionId` for an item without an ID, or together with `force`, 
 
 The optional [`assert`](https://www.mediawiki.org/wiki/API:Assert) option accepts `'user'` or `'bot'` with an authenticated provider, or `'anon'` with `anonymous: true`. Authentication and anonymous mode are mutually exclusive. Contradictory options are rejected by TypeScript and at runtime for JavaScript callers.
 
+### Uploading from a browser: `origin`
+
+A server only accepts requests from your web app if it allows them (CORS). In a browser, `upload()` therefore throws a `TypeError` before it sends anything if there is no `origin`:
+
+| How you upload | What to do |
+| --- | --- |
+| `OAuthAuth` | Nothing, `origin` is not needed |
+| Anonymous | `origin: '*'` |
+| Your own `AuthProvider`, for example one that sends requests through your server | `origin` with the address of your web app |
+
+If the browser blocks an upload anyway, the `NetworkError` mentions CORS as a likely cause.
+
+### Errors
+
+`requestItem()`, `upload()` and the authentication providers throw a subclass of `IWFError` for everything that goes wrong with the server, the connection or the login. Mistakes in your code, such as an invalid item or a missing `userAgent`, throw a plain `Error` or `TypeError`.
+
+| Error | When |
+| --- | --- |
+| `NetworkError` | There is no response, or the server has a problem (HTTP 5xx) |
+| `RateLimitedError` | Too many requests. `retryAfter` has the seconds to wait, if the server says so |
+| `NotLoggedInError`, `AuthExpiredError` | You have to log in (again) |
+| `PermissionDeniedError` | The server does not allow it |
+| `APIError` | Anything else, such as an item that does not exist or data that iwf does not support |
+
+`details.status` has the HTTP status. After a `NetworkError`, an upload may still have been saved.
+
 ### Consistent API errors
 
 Uploads with bearer tokens, bot passwords, browser OAuth, and anonymous sessions map API error codes to the same exported error types. For example, `assertuserfailed` produces `NotLoggedInError`, `badtoken` produces `PermissionDeniedError`, and `maxlag` produces `RateLimitedError`. Unknown API codes produce `APIError` with the original code in `apiCode`; mapped errors retain it in `details.apiCode`.
@@ -325,6 +352,9 @@ API error messages are fixed and do not include the API's raw `info` or response
 ## Upgrading from version 3 to 4
 
 - **`upload()` returns a result.** Replace `const saved = await upload(item, options)` by a check of `result.status`, and use `result.item`. TypeScript points out where.
+- **`userAgent` is required** by `requestItem()` and anonymous uploads, and may not be empty. There is no default any more.
+- **`requestItem()`, `upload()` and the providers throw `IWFError`s** instead of Axios and Zod errors when a request fails or a response is invalid. Replace `axios.isAxiosError(error)` by `error instanceof IWFError`, and `error.response.status` by `error.details?.status`. `BearerTokenAuth` throws `RateLimitedError` for HTTP 429 and `APIError` for other HTTP 4xx errors, instead of `NetworkError`.
+- **Uploads from a browser need an `origin`**, except with `OAuthAuth`. IWF used to print a warning, and now never prints anything.
 - **`upload()` merges.** It used to make the item on the server equal to yours, and deleted what yours did not contain. Now it only removes what you removed. Outdated items are merged instead of rejected with `editconflict`.
 - **Items built by hand** or copied with `new Item(item.toJSON())` can give conflicts. Edit the item from `requestItem()` instead, and store edits with `toSaved()`.
 - **`baseRevisionId`** is no longer needed to protect the edits of others. It still rejects every newer revision.

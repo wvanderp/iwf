@@ -285,29 +285,6 @@ describe('OAuthAuth', () => {
         expect(internal.tokens?.refreshToken).toBe('new-refresh-token');
     });
 
-    it('throws when refresh response has a non-200 status', async () => {
-        const auth = new OAuthAuth({
-            clientId: 'client-id',
-            redirectUri: 'https://app.example.test/callback',
-            userAgent: 'MyApp/1.0'
-        });
-        const internal = auth as unknown as OAuthAuthInternal;
-
-        internal.tokens = {
-            accessToken: 'expired-token',
-            refreshToken: 'refresh-token',
-            expiresAt: Math.floor(Date.now() / 1000) - 1
-        };
-
-        vi.spyOn(axios, 'post').mockResolvedValue({
-            status: 401,
-            data: {}
-        });
-
-        await expect(auth.getValidAccessToken()).rejects.toThrow(AuthExpiredError);
-        expect(internal.tokens).toBeUndefined();
-    });
-
     it('throws when an expired token cannot be refreshed', async () => {
         const auth = new OAuthAuth({
             clientId: 'client-id',

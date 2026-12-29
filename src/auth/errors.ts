@@ -1,5 +1,6 @@
 /**
- * Base class for all iwf authentication errors
+ * Base class for everything that goes wrong with the server, the connection or the login.
+ * Mistakes in the calling code throw a plain `Error` or `TypeError` instead.
  */
 export class IWFError extends Error {
     public readonly code: string;
@@ -177,7 +178,7 @@ export class CaptchaNeededError extends IWFError {
 }
 
 /**
- * Thrown on network-level failures
+ * Thrown when there is no response, or when the server has a problem (HTTP 5xx). Trying again later can help.
  */
 export class NetworkError extends IWFError {
     /**
@@ -268,6 +269,11 @@ export function mapAPIError(
         case 'assertuserfailed':
         case 'assertnameduserfailed': {
             return new NotLoggedInError(message, { ...details, apiCode: apiErrorCode });
+        }
+
+        case 'invalid_token':
+        case 'mwoauth-invalid-authorization': {
+            return new AuthExpiredError(message, { ...details, apiCode: apiErrorCode });
         }
 
         case 'permissiondenied':
