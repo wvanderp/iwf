@@ -1,3 +1,5 @@
+import type { AxiosResponse } from 'axios';
+
 /**
  * Redacts sensitive information from headers
  *
@@ -91,21 +93,15 @@ export function parseRetryAfter(retryAfter: string | undefined): number | undefi
 }
 
 /**
- * Reads the Retry-After header from response headers, ignoring the case of the header name.
+ * Reads the Retry-After header of a response, ignoring the case of its name.
  *
- * @param headers The response headers (a plain object or AxiosHeaders)
- * @returns Delay in seconds, or undefined if the header is missing, not a single value, or invalid
+ * @private
+ * @param headers The headers of the Axios response
+ * @returns Delay in seconds, or undefined if the header is missing or invalid
  * @example
- *  const delay = retryAfterFromHeaders({ 'Retry-After': '7' }); // 7
+ *  const delay = retryAfterFromHeaders(response.headers); // 7
  */
-export function retryAfterFromHeaders(headers: unknown): number | undefined {
-    if (typeof headers !== 'object' || headers === null) {
-        return undefined;
-    }
-    const entry = Object.entries(headers).find(([name]) => name.toLowerCase() === 'retry-after');
-    const value: unknown = entry?.[1];
-    if (typeof value === 'number') {
-        return parseRetryAfter(String(value));
-    }
+export function retryAfterFromHeaders(headers: AxiosResponse['headers']): number | undefined {
+    const value: unknown = Object.entries(headers).find(([name]) => name.toLowerCase() === 'retry-after')?.[1];
     return typeof value === 'string' ? parseRetryAfter(value) : undefined;
 }

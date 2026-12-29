@@ -29,6 +29,7 @@ describe.each(providers)('%s upload errors', (provider) => {
             adapter.restore();
         }
         vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 
     /**
@@ -135,13 +136,10 @@ describe.each(providers)('%s upload errors', (provider) => {
     it.each([
         ['maxlag', '7', 7],
         ['ratelimited', '15', 15],
-        ['maxlag', 9, 9],
         ['ratelimited', undefined, undefined]
     ] as const)('for %s passes Retry-After %j', async (code, headerValue, expectedRetryAfter) => {
         const { auth, mock } = await authenticate(provider);
-        const headers: Record<string, string | number> | undefined = headerValue === undefined
-            ? undefined
-            : { 'retry-after': headerValue };
+        const headers = headerValue === undefined ? undefined : { 'retry-after': headerValue };
         mock.onPost().reply(200, { error: { code, info: 'lagged' } }, headers);
         const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
         const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
@@ -152,14 +150,14 @@ describe.each(providers)('%s upload errors', (provider) => {
 
     it('parses an HTTP-date Retry-After header for maxlag', async () => {
         const { auth, mock } = await authenticate(provider);
-        const retryAt = new Date(Date.now() + 10_000).toUTCString();
-        mock.onPost().reply(200, { error: { code: 'maxlag', info: 'lagged' } }, { 'Retry-After': retryAt });
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+        mock.onPost().reply(200, { error: { code: 'maxlag', info: 'lagged' } }, {
+            'Retry-After': 'Thu, 01 Jan 2026 00:00:10 GMT'
+        });
         const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
         const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
         expect(error).toBeInstanceOf(RateLimitedError);
-        const { retryAfter } = error as RateLimitedError;
-        expect(retryAfter).toBeGreaterThanOrEqual(8);
-        expect(retryAfter).toBeLessThanOrEqual(11);
+        expect((error as RateLimitedError).retryAfter).toBe(10);
     });
 
     it.each([

@@ -154,6 +154,14 @@ describe('calculateBackoffDelay', () => {
 });
 
 describe('parseRetryAfter', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('should parse delay-seconds format', () => {
         expect(parseRetryAfter('60')).toBe(60);
         expect(parseRetryAfter('120')).toBe(120);
@@ -161,11 +169,7 @@ describe('parseRetryAfter', () => {
     });
 
     it('should parse HTTP-date format', () => {
-        const futureDate = new Date(Date.now() + 60000); // 60 seconds from now
-        const retryAfter = parseRetryAfter(futureDate.toUTCString());
-
-        expect(retryAfter).toBeGreaterThanOrEqual(59); // Allow for small timing differences
-        expect(retryAfter).toBeLessThanOrEqual(61);
+        expect(parseRetryAfter('Thu, 01 Jan 2026 00:01:00 GMT')).toBe(60);
     });
 
     it('should return undefined for invalid input', () => {
@@ -176,10 +180,7 @@ describe('parseRetryAfter', () => {
     });
 
     it('should return 0 for past dates', () => {
-        const pastDate = new Date(Date.now() - 60000); // 60 seconds ago
-        const retryAfter = parseRetryAfter(pastDate.toUTCString());
-
-        expect(retryAfter).toBe(0);
+        expect(parseRetryAfter('Wed, 31 Dec 2025 23:59:00 GMT')).toBe(0);
     });
 });
 
@@ -189,15 +190,8 @@ describe('retryAfterFromHeaders', () => {
         expect(retryAfterFromHeaders({ 'Retry-After': '7' })).toBe(7);
     });
 
-    it('should parse numeric Retry-After values', () => {
-        expect(retryAfterFromHeaders({ 'retry-after': 9 })).toBe(9);
-    });
-
-    it('should return undefined for missing, non-scalar, or invalid values', () => {
-        expect(retryAfterFromHeaders({ 'retry-after': ['5', '10'] })).toBeUndefined();
+    it('should return undefined for missing or invalid values', () => {
         expect(retryAfterFromHeaders({})).toBeUndefined();
-        expect(retryAfterFromHeaders(undefined)).toBeUndefined();
-        expect(retryAfterFromHeaders(null)).toBeUndefined();
         expect(retryAfterFromHeaders({ 'retry-after': 'invalid' })).toBeUndefined();
     });
 });
