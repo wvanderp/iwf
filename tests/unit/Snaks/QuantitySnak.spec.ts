@@ -316,6 +316,48 @@ describe('Quantity Snak', () => {
             expect(snak.lowerBound).toEqual(undefined);
             expect(snak.unit).toEqual('1');
         });
+
+        it('should build the unit URI from a custom server', () => {
+            const snak = QuantitySnak.fromNumbers('P1215', 1, null, null, 'Q42', 'https://wiki.openstreetmap.org');
+            expect(snak.unit).toEqual('https://wiki.openstreetmap.org/entity/Q42');
+        });
+
+        it('should use only the origin when the custom server includes a path or trailing slash', () => {
+            const withPath = QuantitySnak.fromNumbers(
+                'P1215',
+                1,
+                null,
+                null,
+                'Q42',
+                'http://wikibase.example.org/wiki/Item:Q42'
+            );
+            const withSlash = QuantitySnak.fromNumbers(
+                'P1215',
+                1,
+                null,
+                null,
+                'Q42',
+                'https://wikibase.example.org/'
+            );
+            expect(withPath.unit).toEqual('http://wikibase.example.org/entity/Q42');
+            expect(withSlash.unit).toEqual('https://wikibase.example.org/entity/Q42');
+        });
+
+        it('should keep unit as 1 when no unit is provided even with a custom server', () => {
+            const snak = QuantitySnak.fromNumbers(
+                'P1215',
+                1,
+                null,
+                null,
+                undefined,
+                'https://wiki.openstreetmap.org'
+            );
+            expect(snak.unit).toEqual('1');
+        });
+
+        it('should throw a TypeError when a unit is given with an invalid server URL', () => {
+            expect(() => QuantitySnak.fromNumbers('P1215', 1, null, null, 'Q42', 'not-a-url')).toThrow(TypeError);
+        });
     });
 
     it('should create a snak from numbers and also with the maximum arguments', () => {

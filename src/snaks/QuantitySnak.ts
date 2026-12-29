@@ -101,7 +101,7 @@ export default class QuantitySnak extends Snak {
     }
 
     /**
-     * The unit as a Wikidata entity URI, or '1' when the quantity has no unit.
+     * The unit as a Wikibase entity URI, or '1' when the quantity has no unit.
      * Snaks without a value (novalue/somevalue) default to '1'.
      *
      * @returns The unit.
@@ -229,16 +229,28 @@ export default class QuantitySnak extends Snak {
      * @param [lowerBound] LowerBound of the quantity.
      * @param [upperBound] UpperBound of the quantity.
      * @param [unit] Unit of the quantity.
+     * @param [server] The Wikibase server that owns the unit item (defaults to `http://www.wikidata.org`).
+     *   Any path or trailing slash is ignored, matching `requestItem()` and `upload()`.
+     * @throws {TypeError} If `unit` is given and `server` is not a valid URL.
      * @returns A snak with the given properties.
      * @example
      *     const snak = QuantitySnak.fromNumbers('P1215', 1);
+     *     const otherWikibaseSnak = QuantitySnak.fromNumbers(
+     *         'P1215',
+     *         1,
+     *         null,
+     *         null,
+     *         'Q42',
+     *         'https://wiki.openstreetmap.org'
+     *     );
      */
     static fromNumbers(
         property: PString,
         quantity: number,
         lowerBound?: number | null,
         upperBound?: number | null,
-        unit?: QString
+        unit?: QString,
+        server = 'http://www.wikidata.org'
     ): QuantitySnak {
         return new QuantitySnak({
             snaktype: 'value',
@@ -246,7 +258,7 @@ export default class QuantitySnak extends Snak {
             datavalue: {
                 value: {
                     amount: quantity.toString(),
-                    unit: unit ? `http://www.wikidata.org/entity/${unit}` : '1',
+                    unit: unit ? `${new URL(server).origin}/entity/${unit}` : '1',
                     upperBound: upperBound?.toString(),
                     lowerBound: lowerBound?.toString()
                 },
