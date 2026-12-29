@@ -21,5 +21,4 @@ This is about a busy server or a rate limit. Merging again after an `editconflic
 
 - Without the option, a call does not take unexpectedly long.
 - The option still has to be designed and built.
-- To wait the right amount of time, callers need `RateLimitedError.retryAfter`, which is not set yet
-  ([#23](https://github.com/wvanderp/iwf/issues/23)).
+- To wait the right amount of time, callers can use `RateLimitedError.retryAfter`.
