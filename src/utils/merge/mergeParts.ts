@@ -20,6 +20,13 @@ interface PartJSONs {
 type PartType = keyof PartJSONs;
 type PartJSON<Type extends PartType> = PartJSONs[Type];
 
+/** A choice for one type of part, without its type. */
+interface UntypedChoice<Type extends PartType> {
+    key: string;
+    versions: string;
+    value?: PartJSON<Type>;
+}
+
 /** Describes how to handle one type of part. */
 export interface PartKind<Type extends PartType, Value> {
     type: Type;
@@ -38,6 +45,12 @@ export interface PartKind<Type extends PartType, Value> {
 
     /** Whether a part that is not on the server must have been there before. */
     isKeyFromServer: boolean;
+
+    /** Adds the type to a choice. */
+    createChoice: (choice: UntypedChoice<Type>) => SavedChoice;
+
+    /** Checks if a choice is about this type of part. */
+    isChoice: (choice: SavedChoice) => choice is SavedChoice & UntypedChoice<Type>;
 }
 
 /** The three versions of all parts of one type, by ID, language or site. */
@@ -107,7 +120,7 @@ function decide(
 interface PendingConflict<Type extends PartType, Value> {
     conflict: Conflict<Type, Value>;
     /** The choice that was made for exactly these versions, if there is one. */
-    choice: SavedChoice | undefined;
+    choice: UntypedChoice<Type> | undefined;
     mine: PartJSON<Type> | undefined;
     theirs: PartJSON<Type> | undefined;
 }
@@ -122,6 +135,7 @@ interface PendingConflict<Type extends PartType, Value> {
  * @param versions.original The original version.
  * @param versions.mine Our version.
  * @param versions.theirs The version on the server.
+ * @param versions.newest Their version, or ours if theirs does not exist.
  * @param contents The contents of the versions.
  * @param handling What to do about conflicts.
  * @returns The conflict and its choice.
@@ -131,33 +145,31 @@ interface PendingConflict<Type extends PartType, Value> {
 function createConflict<Type extends PartType, Value extends Part<PartJSON<Type>>>(
     kind: PartKind<Type, Value>,
     key: string,
-    { original, mine, theirs }: { original?: Value; mine?: Value; theirs?: Value },
+    { original, mine, theirs, newest }: { original?: Value; mine?: Value; theirs?: Value; newest: Value },
     contents: Contents,
     handling: ConflictHandling
 ): PendingConflict<Type, Value> {
-    const { type } = kind;
     const versions = sha256(JSON.stringify([contents.original, contents.mine, contents.theirs]));
     // Converted now, because the caller may change the versions in the conflict
     const json: { mine?: PartJSON<Type>; theirs?: PartJSON<Type> } = { mine: mine?.toJSON(), theirs: theirs?.toJSON() };
 
     const choose = (value?: PartJSON<Type>): void => {
-        handling.onChoice({ type, key, versions, value } as SavedChoice);
+        handling.onChoice(kind.createChoice({ key, versions, value }));
     };
 
     return {
         conflict: {
-            type,
+            type: kind.type,
             original,
             mine,
             theirs,
             useMine: () => { choose(json.mine); },
             useTheirs: () => { choose(json.theirs); },
-            // A conflict always has at least one of these versions
-            use: (value) => { choose(kind.adopt(value, key, (theirs ?? mine) as Value)); }
+            use: (value) => { choose(kind.adopt(value, key, newest)); }
         },
-        choice: handling.choices.find((candidate) => (
-            candidate.type === type && candidate.key === key && candidate.versions === versions
-        )),
+        choice: handling.choices
+            .filter((choice) => kind.isChoice(choice))
+            .find((choice) => choice.key === key && choice.versions === versions),
         mine: json.mine,
         theirs: json.theirs
     };
@@ -182,7 +194,7 @@ function findAnswer<Type extends PartType, Value>(
     handling: ConflictHandling,
     isOriginalKnown: boolean
 ): { value: PartJSON<Type> | undefined } | undefined {
-    if (choice) return { value: choice.value as PartJSON<Type> | undefined };
+    if (choice) return { value: choice.value };
     if (!handling.force) return undefined;
 
     // Without an original we cannot prove that we removed something, so it is kept
@@ -230,8 +242,9 @@ export default function mergeParts<Type extends PartType, Value extends Part<Par
     const conflicts = new Map<string, Conflict<Type, Value>>();
     const getContent = (value?: Value): string | undefined => value && kind.getContent(value);
 
-    const keys = new Set([...versions.theirs.keys(), ...versions.mine.keys()]);
-    for (const key of keys) {
+    // Theirs come first, to keep the order of the server, and last, because a later value replaces an earlier one
+    const newestParts = new Map([...versions.theirs, ...versions.mine, ...versions.theirs]);
+    for (const [key, newest] of newestParts) {
         const original = versions.original?.get(key);
         const mine = versions.mine.get(key);
         const theirs = versions.theirs.get(key);
@@ -241,7 +254,7 @@ export default function mergeParts<Type extends PartType, Value extends Part<Par
         let result = decision === 'mine' ? mine : theirs;
 
         if (decision === 'conflict') {
-            const pending = createConflict(kind, key, { original, mine, theirs }, contents, handling);
+            const pending = createConflict(kind, key, { original, mine, theirs, newest }, contents, handling);
             const answer = findAnswer(pending, handling, isOriginalKnown);
             if (answer) result = createAnswer(kind, answer.value, theirs !== undefined);
             else conflicts.set(key, pending.conflict);

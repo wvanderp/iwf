@@ -43,7 +43,9 @@ const labelKind: PartKind<'label', Label> = {
     getContent: toComparable,
     create: (json) => new Label(json),
     adopt: adoptWithKey((label) => label.language),
-    isKeyFromServer: false
+    isKeyFromServer: false,
+    createChoice: (choice) => ({ type: 'label', ...choice }),
+    isChoice: (choice) => choice.type === 'label'
 };
 
 const descriptionKind: PartKind<'description', Description> = {
@@ -51,7 +53,9 @@ const descriptionKind: PartKind<'description', Description> = {
     getContent: toComparable,
     create: (json) => new Description(json),
     adopt: adoptWithKey((description) => description.language),
-    isKeyFromServer: false
+    isKeyFromServer: false,
+    createChoice: (choice) => ({ type: 'description', ...choice }),
+    isChoice: (choice) => choice.type === 'description'
 };
 
 const siteLinkKind: PartKind<'siteLink', SiteLink> = {
@@ -59,7 +63,9 @@ const siteLinkKind: PartKind<'siteLink', SiteLink> = {
     getContent: getSiteLinkContent,
     create: (json) => new SiteLink(json),
     adopt: adoptWithKey((siteLink) => siteLink.site),
-    isKeyFromServer: false
+    isKeyFromServer: false,
+    createChoice: (choice) => ({ type: 'siteLink', ...choice }),
+    isChoice: (choice) => choice.type === 'siteLink'
 };
 
 const statementKind: PartKind<'statement', Statement> = {
@@ -76,7 +82,9 @@ const statementKind: PartKind<'statement', Statement> = {
     },
     // The ID of a removed statement cannot be relied on, so Wikidata creates a new one
     recreate: (json) => ({ ...json, id: undefined }),
-    isKeyFromServer: true
+    isKeyFromServer: true,
+    createChoice: (choice) => ({ type: 'statement', ...choice }),
+    isChoice: (choice) => choice.type === 'statement'
 };
 
 /**

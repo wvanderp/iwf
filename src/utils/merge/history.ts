@@ -31,7 +31,8 @@ interface WithHistory {
  *     const { original } = getHistory(item);
  */
 export function getHistory(item: Item): Readonly<ItemHistory> {
-    return (item as WithHistory)[historyKey] ?? { choices: [] };
+    const withHistory: Item & WithHistory = item;
+    return withHistory[historyKey] ?? { choices: [] };
 }
 
 /**
