@@ -134,6 +134,18 @@ describe.each(providers)('%s upload errors', (provider) => {
     });
 
     it.each([
+        secret, {}, [null], [secret], [{ name: 1 }]
+    ])('keeps the code of a failed save with malformed messages: %j', async (messages) => {
+        const { auth, mock } = await authenticate(provider);
+        mock.onPost().reply(200, { error: { code: 'failed-save', messages } });
+        const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
+        const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
+        expect(error).toBeInstanceOf(APIError);
+        expect(error).toMatchObject({ apiCode: 'failed-save' });
+        expect(inspect(error, { depth: 10 })).not.toContain(secret);
+    });
+
+    it.each([
         ['maxlag', '7', 7],
         ['ratelimited', '15', 15],
         ['ratelimited', undefined, undefined]

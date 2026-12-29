@@ -87,10 +87,13 @@ describe('BotPasswordAuth errors', () => {
 
     it('maps API errors of the CSRF token', async () => {
         http.onGet().replyOnce(200, { query: { tokens: { logintoken: secret } } })
-            .onGet().reply(200, { error: { code: 'ratelimited' } });
+            .onGet().reply(200, { error: { code: 'ratelimited' } }, { 'retry-after': '30' });
         http.onPost().reply(200, { login: { result: 'Success' } });
 
-        await expect(auth.getCsrfToken(site)).rejects.toThrow(RateLimitedError);
+        const error = await catchError(() => auth.getCsrfToken(site));
+
+        expect(error).toBeInstanceOf(RateLimitedError);
+        expect(error).toHaveProperty('retryAfter', 30);
     });
 });
 
@@ -242,6 +245,18 @@ describe('upload errors', () => {
         await expect(upload(Item.fromNothing(), { summary: 'Edit', auth })).rejects.toBe(own);
     });
 });
+
+it.each([[401, AuthExpiredError], [403, PermissionDeniedError]])(
+    'keeps the status when a bearer token gets HTTP %i', async (status, ErrorType) => {
+        const auth = new BearerTokenAuth({ accessToken: secret, userAgent });
+        new MockAdapter(auth.getAxiosInstance()).onGet().reply(status, secret);
+
+        const error = await catchError(() => auth.getCsrfToken(site));
+
+        expect(error).toBeInstanceOf(ErrorType);
+        expect(error).toMatchObject({ details: { status } });
+    }
+);
 
 it('maps other HTTP errors of a bearer token too', async () => {
     const auth = new BearerTokenAuth({ accessToken: secret, userAgent });

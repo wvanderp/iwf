@@ -11,6 +11,7 @@ import {
     APIError,
     mapAPIError
 } from '../../../src/auth/errors';
+import type { MappedAPIError } from '../../../src';
 
 describe('IWFError', () => {
     it('should create basic error', () => {
@@ -160,7 +161,7 @@ describe('mapAPIError', () => {
 
         expect(error).toBeInstanceOf(RateLimitedError);
         expect(error.code).toBe('RATE_LIMITED');
-        expect((error as RateLimitedError).retryAfter).toBeUndefined();
+        expect(error.retryAfter).toBeUndefined();
     });
 
     it('should pass retryAfter to RateLimitedError for maxlag and ratelimited', () => {
@@ -168,9 +169,9 @@ describe('mapAPIError', () => {
         const rateLimitedError = mapAPIError('ratelimited', 'Rate limit exceeded', undefined, 12);
 
         expect(maxlagError).toBeInstanceOf(RateLimitedError);
-        expect((maxlagError as RateLimitedError).retryAfter).toBe(5);
+        expect(maxlagError.retryAfter).toBe(5);
         expect(rateLimitedError).toBeInstanceOf(RateLimitedError);
-        expect((rateLimitedError as RateLimitedError).retryAfter).toBe(12);
+        expect(rateLimitedError.retryAfter).toBe(12);
     });
 
     it('should ignore retryAfter for non-rate-limit error codes', () => {
@@ -189,7 +190,7 @@ describe('mapAPIError', () => {
 
         expect(error).toBeInstanceOf(AbuseFilterError);
         expect(error.code).toBe('ABUSE_FILTER');
-        expect((error as AbuseFilterError).filterId).toBe('123');
+        expect(error.filterId).toBe('123');
     });
 
     it('should map spamblacklist to SpamBlocklistError', () => {
@@ -208,8 +209,8 @@ describe('mapAPIError', () => {
 
         expect(error).toBeInstanceOf(CaptchaNeededError);
         expect(error.code).toBe('CAPTCHA_NEEDED');
-        expect((error as CaptchaNeededError).captchaId).toBe('cap123');
-        expect((error as CaptchaNeededError).captchaType).toBe('recaptcha');
+        expect(error.captchaId).toBe('cap123');
+        expect(error.captchaType).toBe('recaptcha');
     });
 
     it('should map unknown codes to APIError', () => {
@@ -229,6 +230,29 @@ describe('mapAPIError', () => {
         expect(error.wiki).toBe('https://www.wikidata.org');
         expect(error.title).toBe('Q42');
     });
+});
+
+it('knows the class of the error from the API code, or else from the code of the error', () => {
+    expectTypeOf(mapAPIError('notloggedin', '')).toEqualTypeOf<NotLoggedInError>();
+    expectTypeOf(mapAPIError('invalid_token', '')).toEqualTypeOf<AuthExpiredError>();
+    expectTypeOf(mapAPIError('blocked', '')).toEqualTypeOf<PermissionDeniedError>();
+    expectTypeOf(mapAPIError('maxlag', '', undefined, 5)).toEqualTypeOf<RateLimitedError>();
+    expectTypeOf(mapAPIError('abusefilter-warning', '')).toEqualTypeOf<AbuseFilterError>();
+    expectTypeOf(mapAPIError('spam-blacklist', '')).toEqualTypeOf<SpamBlocklistError>();
+    expectTypeOf(mapAPIError('captcha', '')).toEqualTypeOf<CaptchaNeededError>();
+    expectTypeOf(mapAPIError('unknowncode', '')).toEqualTypeOf<MappedAPIError>();
+
+    const apiCode: string = 'maxlag';
+    const error = mapAPIError(apiCode, 'Server is lagged', undefined, 5);
+
+    expect(error.code === 'RATE_LIMITED' && error.retryAfter).toBe(5);
+});
+
+it('rejects details of the wrong type', () => {
+    // @ts-expect-error a filter ID is a string
+    const error = mapAPIError('abusefilter-disallowed', 'Blocked', { filter: 123 });
+
+    expect(error).toBeInstanceOf(AbuseFilterError);
 });
 
 it.each(['invalid_token', 'mwoauth-invalid-authorization'])('maps %s to an expired login', (code) => {

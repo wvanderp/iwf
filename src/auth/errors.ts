@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Base class for everything that goes wrong with the server, the connection or the login.
  * Mistakes in the calling code throw a plain `Error` or `TypeError` instead.
@@ -39,6 +41,8 @@ export class IWFError extends Error {
  * Typically a 401 or invalid_token response
  */
 export class AuthExpiredError extends IWFError {
+    public override readonly code = 'AUTH_EXPIRED';
+
     /**
      * Creates a new AuthExpiredError instance
      *
@@ -57,6 +61,8 @@ export class AuthExpiredError extends IWFError {
  * Thrown when user is not logged in or session is invalid
  */
 export class NotLoggedInError extends IWFError {
+    public override readonly code = 'NOT_LOGGED_IN';
+
     /**
      * Creates a new NotLoggedInError instance
      *
@@ -75,6 +81,8 @@ export class NotLoggedInError extends IWFError {
  * Thrown when user lacks required permissions
  */
 export class PermissionDeniedError extends IWFError {
+    public override readonly code = 'PERMISSION_DENIED';
+
     /**
      * Creates a new PermissionDeniedError instance
      *
@@ -93,6 +101,8 @@ export class PermissionDeniedError extends IWFError {
  * Thrown when rate limit is exceeded
  */
 export class RateLimitedError extends IWFError {
+    public override readonly code = 'RATE_LIMITED';
+
     public readonly retryAfter?: number; // seconds
 
     /**
@@ -115,6 +125,8 @@ export class RateLimitedError extends IWFError {
  * Thrown when edit is blocked by abuse filter
  */
 export class AbuseFilterError extends IWFError {
+    public override readonly code = 'ABUSE_FILTER';
+
     public readonly filterId?: string;
 
     /**
@@ -137,6 +149,8 @@ export class AbuseFilterError extends IWFError {
  * Thrown when content is blocked by spam blocklist
  */
 export class SpamBlocklistError extends IWFError {
+    public override readonly code = 'SPAM_BLOCKLIST';
+
     /**
      * Creates a new SpamBlocklistError instance
      *
@@ -155,6 +169,8 @@ export class SpamBlocklistError extends IWFError {
  * Thrown when captcha is required
  */
 export class CaptchaNeededError extends IWFError {
+    public override readonly code = 'CAPTCHA_NEEDED';
+
     public readonly captchaId?: string;
 
     public readonly captchaType?: string;
@@ -181,6 +197,8 @@ export class CaptchaNeededError extends IWFError {
  * Thrown when there is no response, or when the server has a problem (HTTP 5xx). Trying again later can help.
  */
 export class NetworkError extends IWFError {
+    public override readonly code = 'NETWORK_ERROR';
+
     /**
      * Creates a new NetworkError instance
      *
@@ -199,6 +217,8 @@ export class NetworkError extends IWFError {
  * Thrown when API returns an unexpected or unhandled error
  */
 export class APIError extends IWFError {
+    public override readonly code = 'API_ERROR';
+
     public readonly apiCode?: string;
 
     /**
@@ -217,6 +237,9 @@ export class APIError extends IWFError {
     }
 }
 
+/** The messages of an API error. Servers that do not behave can send anything instead. */
+const messagesSchema = z.array(z.object({ name: z.string() }));
+
 /** The messages that name the reason of a failed save, with the API error code for the same problem. */
 const failedSaveReasons = new Map([
     ['actionthrottledtext', 'ratelimited'],
@@ -232,44 +255,114 @@ const failedSaveReasons = new Map([
  * @private
  * @param error The error in the API response.
  * @param error.code The error code.
- * @param error.messages The messages that explain the error.
+ * @param error.messages The messages that explain the error. They are ignored if they are malformed.
  * @returns The code of the reason when it is known, otherwise the error code itself.
  * @example
  *     findErrorCode({ code: 'failed-save', messages: [{ name: 'actionthrottledtext' }] }); // 'ratelimited'
  */
-export function findErrorCode({ code, messages }: { code: string; messages?: { name: string }[] }): string {
-    if (code !== 'failed-save' || !messages) return code;
+export function findErrorCode({ code, messages }: { code: string; messages?: unknown }): string {
+    const { data } = messagesSchema.safeParse(messages);
+    if (code !== 'failed-save' || !data) return code;
 
-    const reasons = messages.map((message) => failedSaveReasons.get(message.name));
+    const reasons = data.map(({ name }) => failedSaveReasons.get(name));
     return reasons.find((reason) => reason !== undefined) ?? code;
 }
+
+/** Extra information for the errors of `mapAPIError()`. Everything in it ends up in the `details` of the error. */
+export interface APIErrorDetails {
+    /** The wiki where the error occurred. */
+    wiki?: string;
+    /** The title related to the error. */
+    title?: string;
+    /** The ID of the abuse filter, which becomes the `filterId` of an `AbuseFilterError`. */
+    filter?: string;
+    /** The ID of the captcha, which becomes the `captchaId` of a `CaptchaNeededError`. */
+    captcha?: string;
+    /** The type of the captcha, which becomes the `captchaType` of a `CaptchaNeededError`. */
+    type?: string;
+    [key: string]: unknown;
+}
+
+/** Every error that `mapAPIError()` can return. Check its `code` or use `instanceof` to find out which one. */
+export type MappedAPIError =
+    | NotLoggedInError
+    | AuthExpiredError
+    | PermissionDeniedError
+    | RateLimitedError
+    | AbuseFilterError
+    | SpamBlocklistError
+    | CaptchaNeededError
+    | APIError;
 
 /**
  * Maps MediaWiki API error codes to typed errors
  *
+ * TypeScript knows the class of the error when the code is written out. For any other string it is
+ * one of the classes in `MappedAPIError`, and an unknown code gives an `APIError`.
+ *
  * @param apiErrorCode The MediaWiki API error code
  * @param message The error message
  * @param details Additional error details
- * @param [details.wiki] The wiki where the error occurred
- * @param [details.title] The title related to the error
- * @param [retryAfter] Suggested retry delay in seconds (used for `ratelimited` and `maxlag` errors)
+ * @param [retryAfter] Suggested retry delay in seconds. Only used for `ratelimited` and `maxlag`
  *
- * @returns The mapped IWFError instance
+ * @returns The mapped error
  *
  * @example
  *   const error = mapAPIError('notloggedin', 'User is not logged in', { wiki: 'enwiki' });
- *  // error is an instance of NotLoggedInError
+ *  // error is a NotLoggedInError
  *
  * @example
  *   const error = mapAPIError('maxlag', 'Server is lagged', undefined, 5);
  *  // error is a RateLimitedError with error.retryAfter === 5
  */
 export function mapAPIError(
+    apiErrorCode: 'notloggedin' | 'assertuserfailed' | 'assertnameduserfailed',
+    message: string,
+    details?: APIErrorDetails
+): NotLoggedInError;
+export function mapAPIError(
+    apiErrorCode: 'invalid_token' | 'mwoauth-invalid-authorization',
+    message: string,
+    details?: APIErrorDetails
+): AuthExpiredError;
+export function mapAPIError(
+    apiErrorCode: 'permissiondenied' | 'badtoken' | 'readonly' | 'blocked' | 'autoblocked',
+    message: string,
+    details?: APIErrorDetails
+): PermissionDeniedError;
+export function mapAPIError(
+    apiErrorCode: 'ratelimited' | 'maxlag',
+    message: string,
+    details?: APIErrorDetails,
+    retryAfter?: number
+): RateLimitedError;
+export function mapAPIError(
+    apiErrorCode: 'abusefilter-disallowed' | 'abusefilter-warning',
+    message: string,
+    details?: APIErrorDetails
+): AbuseFilterError;
+export function mapAPIError(
+    apiErrorCode: 'spamblacklist' | 'spam-blacklist',
+    message: string,
+    details?: APIErrorDetails
+): SpamBlocklistError;
+export function mapAPIError(
+    apiErrorCode: 'captcha',
+    message: string,
+    details?: APIErrorDetails
+): CaptchaNeededError;
+export function mapAPIError(
     apiErrorCode: string,
     message: string,
-    details?: Record<string, unknown>,
+    details?: APIErrorDetails,
     retryAfter?: number
-): IWFError {
+): MappedAPIError;
+export function mapAPIError(
+    apiErrorCode: string,
+    message: string,
+    details?: APIErrorDetails,
+    retryAfter?: number
+): MappedAPIError {
     switch (apiErrorCode) {
         case 'notloggedin':
         case 'assertuserfailed':
@@ -297,7 +390,7 @@ export function mapAPIError(
 
         case 'abusefilter-disallowed':
         case 'abusefilter-warning': {
-            return new AbuseFilterError(message, details?.filter as string, { ...details, apiCode: apiErrorCode });
+            return new AbuseFilterError(message, details?.filter, { ...details, apiCode: apiErrorCode });
         }
 
         case 'spamblacklist':
@@ -308,8 +401,8 @@ export function mapAPIError(
         case 'captcha': {
             return new CaptchaNeededError(
                 message,
-                details?.captcha as string,
-                details?.type as string,
+                details?.captcha,
+                details?.type,
                 { ...details, apiCode: apiErrorCode }
             );
         }
