@@ -217,6 +217,10 @@ export default [
             'unicorn/prefer-single-object-destructuring': 'off',
             'unicorn/prefer-global-number-constants': 'off',
             'unicorn/no-unnecessary-parameters': 'off',
+            'unicorn/prefer-string-coercion': 'off',
+            'unicorn/no-magic-escape-sequences': 'off',
+            // The constructors of the public error classes take positional parameters.
+            'unicorn/prefer-options-parameter': 'off',
             // Wikidata entity URIs use HTTP as their canonical identifiers.
             'unicorn/prefer-https': 'off',
             // Keep ES2019 compatibility and intentional radix-based parsing.
