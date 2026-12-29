@@ -2,6 +2,7 @@ import axios, { AxiosInstance } from 'axios';
 
 import { AuthProvider, BearerTokenConfig } from './types';
 import { APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, findErrorCode, mapAPIError } from './errors';
+import { retryAfterFromHeaders } from './utilities';
 
 interface TokenResponse {
     query?: { tokens?: { csrftoken?: string } };
@@ -73,7 +74,8 @@ export default class BearerTokenAuth implements AuthProvider {
                     }
                 }
                 const reason = findErrorCode({ code, messages: data.error.messages });
-                throw mapAPIError(reason, 'Authenticated API request failed.');
+                const retryAfter = retryAfterFromHeaders(response.headers);
+                throw mapAPIError(reason, 'Authenticated API request failed.', undefined, retryAfter);
             }
             return response;
         }, (error: unknown) => {
