@@ -1,5 +1,6 @@
-import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import axios, { AxiosHeaders, AxiosInstance, AxiosResponse } from 'axios';
 import { stringify } from 'qs';
+import { Cookie, CookieJar } from 'tough-cookie';
 
 import callServer, { APIErrorResponse, throwAPIError } from '../utils/api/callServer';
 import requireUserAgent from '../utils/requireUserAgent';
@@ -32,7 +33,8 @@ export default class BotPasswordAuth implements AuthProvider {
 
     private csrfTokenCache: Map<string, string> = new Map();
 
-    private cookies: Map<string, string[]> = new Map();
+    // Keep each wiki's login isolated even when a cookie names a shared parent domain.
+    private readonly cookies = new Map<string, CookieJar>();
 
     /**
      * Creates a new BotPasswordAuth instance
@@ -65,23 +67,35 @@ export default class BotPasswordAuth implements AuthProvider {
 
         // Intercept responses to store cookies
         this.axiosInstance.interceptors.response.use((response: AxiosResponse) => {
-            const { 'set-cookie': setCookie } = response.headers;
-            if (setCookie) {
-                const { origin } = new URL(response.config.url || '');
-                const existing = this.cookies.get(origin) || [];
-                this.cookies.set(origin, [...existing, ...setCookie]);
+            const setCookie = response.headers instanceof AxiosHeaders
+                ? response.headers.getSetCookie()
+                : response.headers['set-cookie'];
+            if (setCookie?.length) {
+                const url = new URL(response.config.url || '');
+                const jar = this.cookies.get(url.origin) ?? new CookieJar();
+                for (const value of setCookie) {
+                    const cookie = Cookie.parse(value);
+                    if (!cookie) continue;
+
+                    // tough-cookie measures Max-Age from the last access. Fix the expiry
+                    // at receipt so a busy session cannot keep an old cookie alive.
+                    const expiry = cookie.expiryDate();
+                    if (expiry && cookie.maxAge !== null) {
+                        cookie.expires = expiry;
+                        cookie.maxAge = null;
+                    }
+                    jar.setCookieSync(cookie, url.href, { ignoreError: true });
+                }
+                this.cookies.set(url.origin, jar);
             }
             return response;
         });
 
         // Intercept requests to add cookies
         this.axiosInstance.interceptors.request.use((requestConfig) => {
-            const { origin } = new URL(requestConfig.url || '');
-            const storedCookies = this.cookies.get(origin);
-            if (storedCookies) {
-                const cookieHeader = storedCookies
-                    .map((c) => c.split(';')[0])
-                    .join('; ');
+            const url = new URL(requestConfig.url || '');
+            const cookieHeader = this.cookies.get(url.origin)?.getCookieStringSync(url.href);
+            if (cookieHeader) {
                 requestConfig.headers.Cookie = cookieHeader;
             }
             return requestConfig;
