@@ -6,6 +6,7 @@ import requireUserAgent from '../utils/requireUserAgent';
 
 import { AuthProvider, BotPasswordConfig } from './types';
 import { APIError, NotLoggedInError, PermissionDeniedError } from './errors';
+import CookieJar from './cookieJar';
 
 interface TokenResponse extends APIErrorResponse {
     query?: { tokens?: { logintoken?: string; csrftoken?: string } };
@@ -32,7 +33,7 @@ export default class BotPasswordAuth implements AuthProvider {
 
     private csrfTokenCache: Map<string, string> = new Map();
 
-    private cookies: Map<string, string[]> = new Map();
+    private readonly cookieJar = new CookieJar();
 
     /**
      * Creates a new BotPasswordAuth instance
@@ -67,21 +68,15 @@ export default class BotPasswordAuth implements AuthProvider {
         this.axiosInstance.interceptors.response.use((response: AxiosResponse) => {
             const { 'set-cookie': setCookie } = response.headers;
             if (setCookie) {
-                const { origin } = new URL(response.config.url || '');
-                const existing = this.cookies.get(origin) || [];
-                this.cookies.set(origin, [...existing, ...setCookie]);
+                this.cookieJar.setFromHeaders(setCookie, response.config.url || '');
             }
             return response;
         });
 
         // Intercept requests to add cookies
         this.axiosInstance.interceptors.request.use((requestConfig) => {
-            const { origin } = new URL(requestConfig.url || '');
-            const storedCookies = this.cookies.get(origin);
-            if (storedCookies) {
-                const cookieHeader = storedCookies
-                    .map((c) => c.split(';')[0])
-                    .join('; ');
+            const cookieHeader = this.cookieJar.getCookieHeader(requestConfig.url || '');
+            if (cookieHeader) {
                 requestConfig.headers.Cookie = cookieHeader;
             }
             return requestConfig;
@@ -205,7 +200,7 @@ export default class BotPasswordAuth implements AuthProvider {
     clearCache(): void {
         this.loggedInSites.clear();
         this.csrfTokenCache.clear();
-        this.cookies.clear();
+        this.cookieJar.clear();
     }
 
     /**
