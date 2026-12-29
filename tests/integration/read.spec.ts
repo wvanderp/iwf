@@ -2,7 +2,7 @@ import { requestItem } from '../../src';
 
 describe('reading from wikidata', () => {
     it('should retrieve a item when requested', async () => {
-        const item = await requestItem('Q42');
+        const item = await requestItem('Q42', { userAgent: 'IWF Integration Test/1.0 (https://github.com/wvanderp/iwf)' });
 
         expect(item).toBeInstanceOf(Object);
 

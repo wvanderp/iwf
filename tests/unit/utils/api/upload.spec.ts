@@ -91,7 +91,8 @@ describe('validateAuthentication', () => {
                 validateAuthentication({
                     summary: 'Upload summary',
                     tags: [''],
-                    anonymous: true
+                    anonymous: true,
+                    userAgent: 'UploadTest/1.0'
                 })
             ).toEqual('anonymous');
         });
@@ -103,7 +104,8 @@ describe('validateAuthentication', () => {
                     summary: 'Upload summary',
                     tags: [''],
                     auth: mockBotPasswordAuth,
-                    anonymous: true
+                    anonymous: true,
+                    userAgent: 'UploadTest/1.0'
                 })
             ).toThrow();
         });
@@ -136,7 +138,8 @@ describe('upload', () => {
             await upload(item, {
                 summary: 'Upload summary',
                 tags: [''],
-                anonymous: true
+                anonymous: true,
+                userAgent: 'UploadTest/1.0'
             });
 
             expect(mockedAxios).toHaveBeenCalledTimes(1);
@@ -158,7 +161,8 @@ describe('upload', () => {
             await expect(upload(item, {
                 summary: 'Upload summary',
                 tags: [''],
-                anonymous: true
+                anonymous: true,
+                userAgent: 'UploadTest/1.0'
             })).rejects.toThrow();
         });
 

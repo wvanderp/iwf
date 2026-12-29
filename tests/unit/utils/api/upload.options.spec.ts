@@ -4,11 +4,12 @@ import { AuthProvider } from '../../../../src/auth/types';
 import Item from '../../../../src/Item';
 import upload, { UploadOptions, validateAuthentication } from '../../../../src/utils/api/upload';
 
+const userAgent = 'UploadOptionsTest/1.0';
 const getCsrfToken = vi.fn().mockResolvedValue('test-csrf-token');
 const auth: AuthProvider = {
     getCsrfToken,
     getAxiosInstance: () => axios.create(),
-    getUserAgent: () => 'UploadOptionsTest/1.0'
+    getUserAgent: () => userAgent
 };
 
 describe('UploadOptions authentication contract', () => {
@@ -18,8 +19,8 @@ describe('UploadOptions authentication contract', () => {
             { summary: 'Edit', auth, anonymous: false },
             { summary: 'Edit', auth, assert: 'user' },
             { summary: 'Edit', auth, assert: 'bot' },
-            { summary: 'Edit', anonymous: true },
-            { summary: 'Edit', anonymous: true, assert: 'anon' }
+            { summary: 'Edit', anonymous: true, userAgent },
+            { summary: 'Edit', anonymous: true, userAgent, assert: 'anon' }
         ];
 
         expect(options.map((option) => validateAuthentication(option))).toEqual([
@@ -29,11 +30,11 @@ describe('UploadOptions authentication contract', () => {
 
     it('rejects contradictory options at compile time and runtime', () => {
         // @ts-expect-error Anonymous uploads cannot supply an authenticated provider.
-        const mixedOptions: UploadOptions = { summary: 'Edit', anonymous: true, auth };
+        const mixedOptions: UploadOptions = { summary: 'Edit', anonymous: true, userAgent, auth };
         // @ts-expect-error Anonymous uploads cannot assert a registered user.
-        const userOptions: UploadOptions = { summary: 'Edit', anonymous: true, assert: 'user' };
+        const userOptions: UploadOptions = { summary: 'Edit', anonymous: true, userAgent, assert: 'user' };
         // @ts-expect-error Anonymous uploads cannot assert a bot account.
-        const botOptions: UploadOptions = { summary: 'Edit', anonymous: true, assert: 'bot' };
+        const botOptions: UploadOptions = { summary: 'Edit', anonymous: true, userAgent, assert: 'bot' };
         // @ts-expect-error Authenticated uploads cannot assert an anonymous session.
         const anonymousOptions: UploadOptions = { summary: 'Edit', auth, assert: 'anon' };
         // @ts-expect-error An authentication method is required.

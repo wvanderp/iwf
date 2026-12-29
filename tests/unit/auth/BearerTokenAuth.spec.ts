@@ -90,7 +90,9 @@ describe('BearerTokenAuth', () => {
         'invalidates cached credentials after API rejection %s', async (code) => {
             mock.onGet().replyOnce(200, csrf).onGet().reply(200, { error: { code, info: accessToken } });
             await auth.getCsrfToken(site);
-            await expect(auth.getAxiosInstance().get('/test')).rejects.toThrow(AuthExpiredError);
+            await expect(auth.getAxiosInstance().get('/test')).rejects.toMatchObject({
+                code: 'AUTH_EXPIRED', details: { apiCode: code }
+            });
             await expect(auth.getCsrfToken(site)).rejects.toThrow(AuthExpiredError);
             expect(mock.history.get).toHaveLength(2);
         }

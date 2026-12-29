@@ -17,7 +17,7 @@ import mergeItems, { findNewest } from './mergeItems';
  * have the same ID.
  * @returns The conflicts, or an empty array if there are none.
  * @example
- *     const conflicts = checkForConflicts(item, await requestItem('Q42'));
+ *     const conflicts = checkForConflicts(item, await requestItem('Q42', { userAgent }));
  *     for (const conflict of conflicts) {
  *         console.log(conflict.type, conflict.original, conflict.mine, conflict.theirs);
  *     }

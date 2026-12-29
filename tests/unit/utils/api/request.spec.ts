@@ -7,8 +7,6 @@ import type {
     Property as WikidataProperty
 } from '@wvanderp/wikibase-datamodel-types';
 
-import packageJson from '../../../../package.json';
-
 import { baseURL } from '../../../../src/utils/api/request';
 import { requestItem } from '../../../../src';
 
@@ -81,22 +79,9 @@ describe('requestItem functions', () => {
     it('should return the right data when a QID is given', async () => {
         mockedAxios.get.mockResolvedValue(contents);
 
-        const userAgent = `iwf/${packageJson.version}`;
-
-        const data = await requestItem(QID);
-        expect(data.toJSON()).toStrictEqual(wikidataJSON);
-        expect(mockedAxios.get.mock.calls).toHaveLength(1);
-        expect(mockedAxios.get.mock.calls[0]).toEqual([
-            `https://www.wikidata.org/wiki/Special:EntityData/${QID}.json`,
-            { headers: { 'User-Agent': userAgent } }
-        ]);
-    });
-
-    it('should use custom user-agent when provided', async () => {
-        mockedAxios.get.mockResolvedValue(contents);
-
         const data = await requestItem(QID, { userAgent: 'CustomApp/1.0' });
         expect(data.toJSON()).toStrictEqual(wikidataJSON);
+        expect(mockedAxios.get.mock.calls).toHaveLength(1);
         expect(mockedAxios.get.mock.calls[0]).toEqual([
             `https://www.wikidata.org/wiki/Special:EntityData/${QID}.json`,
             { headers: { 'User-Agent': 'CustomApp/1.0' } }
@@ -156,8 +141,8 @@ describe('requestItem functions', () => {
     });
 
     it('should handle garbage inputs', async () => {
-        await expect(() => requestItem('')).rejects.toThrow();
-        await expect(() => requestItem('Q42', { server: 'dasdasdsad' })).rejects.toThrow();
-        await expect(() => requestItem('42', { server: 'wikidata.org' })).rejects.toThrow();
+        await expect(() => requestItem('', { userAgent: 'CustomApp/1.0' })).rejects.toThrow('No QID provided');
+        await expect(() => requestItem('Q42', { userAgent: 'CustomApp/1.0', server: 'dasdasdsad' })).rejects.toThrow('Invalid URL');
+        await expect(() => requestItem('42', { userAgent: 'CustomApp/1.0' })).rejects.toThrow('QID is not a string');
     });
 });

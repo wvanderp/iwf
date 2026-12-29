@@ -1,9 +1,12 @@
 import axios, { AxiosInstance } from 'axios';
+import { z } from 'zod';
 
+import callServer, { APIErrorResponse, throwAPIError } from '../utils/api/callServer';
 import { generateCodeVerifier, generateCodeChallenge } from '../utils/pkce';
+import requireUserAgent from '../utils/requireUserAgent';
 
 import { AuthProvider, OAuthConfig } from './types';
-import { AuthExpiredError, NotLoggedInError, PermissionDeniedError } from './errors';
+import { APIError, AuthExpiredError, IWFError, NotLoggedInError, PermissionDeniedError } from './errors';
 
 const AUTH_BASE_URL = 'https://meta.wikimedia.org/w/rest.php/oauth2';
 
@@ -27,12 +30,52 @@ interface TokenSet {
     expiresAt: number; // Unix epoch seconds
 }
 
-interface CsrfTokenResponse {
-    query: {
-        tokens: {
-            csrftoken: string;
-        };
+interface CsrfTokenResponse extends APIErrorResponse {
+    query?: { tokens?: { csrftoken?: string } };
+}
+
+const TokenResponseSchema = z.object({
+    access_token: z.string(),
+    refresh_token: z.string().optional(),
+    expires_in: z.number()
+});
+
+/**
+ * Requests an access token.
+ *
+ * @param parameters The parameters of the grant.
+ * @throws {IWFError} If the request fails. The HTTP status is in its details.
+ * @returns The tokens.
+ * @example
+ *     const tokens = await requestTokens({ grant_type: 'refresh_token', client_id, refresh_token });
+ */
+async function requestTokens(parameters: Record<string, string>): Promise<TokenSet> {
+    const response = await callServer('Requesting an access token', () => axios.post<unknown>(
+        `${AUTH_BASE_URL}/access_token`,
+        new URLSearchParams(parameters).toString(),
+        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
+    ));
+
+    const { success, data } = TokenResponseSchema.safeParse(response.data);
+    if (!success) throw new APIError('The request for an access token returned an invalid response.');
+
+    return {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expiresAt: Math.floor(Date.now() / 1000) + data.expires_in
     };
+}
+
+/**
+ * Checks if the server rejected a login or refresh token, instead of having another problem.
+ *
+ * @param error The error of `requestTokens()`.
+ * @returns True if the user has to log in again.
+ * @example
+ *     if (isRejectedGrant(error)) this.logout();
+ */
+function isRejectedGrant(error: unknown): boolean {
+    return error instanceof IWFError && (error.details?.status === 400 || error.details?.status === 401);
 }
 
 /**
@@ -85,7 +128,7 @@ export default class OAuthAuth implements AuthProvider {
     constructor(config: OAuthConfig) {
         this.clientId = config.clientId;
         this.redirectUri = config.redirectUri;
-        this.userAgent = config.userAgent;
+        this.userAgent = requireUserAgent(config.userAgent);
     }
 
     /**
@@ -134,7 +177,8 @@ export default class OAuthAuth implements AuthProvider {
      * Must be called on the page matching `redirectUri`.
      *
      * @returns Resolves when tokens have been stored
-     * @throws {Error} If the OAuth state is invalid, the code is missing, or the token exchange fails
+     * @throws {NotLoggedInError} If the OAuth state is invalid, the code is missing, or the login is rejected
+     * @throws {IWFError} If the token exchange fails for another reason. The login has to be started again
      * @example
      *   // On your callback page:
      *   await auth.handleCallback();
@@ -179,28 +223,18 @@ export default class OAuthAuth implements AuthProvider {
         globalWindow.sessionStorage.removeItem('iwf_oauth_state');
         globalWindow.sessionStorage.removeItem('iwf_oauth_verifier');
 
-        const body = new URLSearchParams({
-            grant_type: 'authorization_code',
-            client_id: this.clientId,
-            code,
-            redirect_uri: this.redirectUri,
-            code_verifier: verifier
-        });
-
-        const response = await axios.post<{
-            access_token: string;
-            refresh_token?: string;
-            expires_in: number;
-        }>(`${AUTH_BASE_URL}/access_token`, body.toString(), {
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-        });
-
-        const data = response.data;
-        this.tokens = {
-            accessToken: data.access_token,
-            refreshToken: data.refresh_token,
-            expiresAt: Math.floor(Date.now() / 1000) + data.expires_in
-        };
+        try {
+            this.tokens = await requestTokens({
+                grant_type: 'authorization_code',
+                client_id: this.clientId,
+                code,
+                redirect_uri: this.redirectUri,
+                code_verifier: verifier
+            });
+        } catch (error) {
+            if (!isRejectedGrant(error)) throw error;
+            throw new NotLoggedInError('The OAuth login was rejected. Please start the login flow again.');
+        }
 
         // Clear CSRF cache since we have new credentials
         this.csrfTokenCache.clear();
@@ -212,6 +246,7 @@ export default class OAuthAuth implements AuthProvider {
      * @returns The access token
      * @throws {NotLoggedInError} If no tokens are stored (user has not logged in)
      * @throws {AuthExpiredError} If the token has expired and cannot be refreshed
+     * @throws {IWFError} If refreshing fails for another reason, such as a lost connection. You can try again
      * @example
      *   const token = await auth.getValidAccessToken();
      */
@@ -228,30 +263,20 @@ export default class OAuthAuth implements AuthProvider {
         }
 
         // Attempt to refresh
-        if (this.tokens.refreshToken) {
-            const body = new URLSearchParams({
-                grant_type: 'refresh_token',
-                client_id: this.clientId,
-                refresh_token: this.tokens.refreshToken
-            });
-
-            const response = await axios.post<{
-                access_token: string;
-                refresh_token?: string;
-                expires_in: number;
-            }>(`${AUTH_BASE_URL}/access_token`, body.toString(), {
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-            });
-
-            if (response.status === 200) {
-                const data = response.data;
-                this.tokens = {
-                    accessToken: data.access_token,
-                    refreshToken: data.refresh_token ?? this.tokens.refreshToken,
-                    expiresAt: Math.floor(Date.now() / 1000) + data.expires_in
-                };
+        const { refreshToken } = this.tokens;
+        if (refreshToken) {
+            try {
+                const tokens = await requestTokens({
+                    grant_type: 'refresh_token',
+                    client_id: this.clientId,
+                    refresh_token: refreshToken
+                });
+                this.tokens = { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
                 this.csrfTokenCache.clear();
-                return this.tokens.accessToken;
+                return tokens.accessToken;
+            } catch (error) {
+                // With any other problem, the refresh token can still work later
+                if (!isRejectedGrant(error)) throw error;
             }
         }
 
@@ -268,7 +293,9 @@ export default class OAuthAuth implements AuthProvider {
      *
      * @param site The site URL (e.g. `https://www.wikidata.org`)
      * @returns The CSRF token
-     * @throws {NotLoggedInError} If the OAuth session is no longer valid
+     * @throws {NotLoggedInError} If you are not logged in
+     * @throws {AuthExpiredError} If the OAuth session is no longer valid
+     * @throws {IWFError} If the request fails for another reason
      * @example
      *   const csrfToken = await auth.getCsrfToken('https://www.wikidata.org');
      */
@@ -292,10 +319,11 @@ export default class OAuthAuth implements AuthProvider {
             crossorigin: ''
         });
 
-        const response = await axios.get<CsrfTokenResponse>(
+        const response = await callServer('Requesting a CSRF token', () => axios.get<CsrfTokenResponse | undefined>(
             `${apiURL}?${parameters.toString()}`,
             { headers: { Authorization: `Bearer ${token}` } }
-        );
+        ));
+        throwAPIError(response, 'The request for a CSRF token was rejected by the API.');
 
         const csrfToken = response.data?.query?.tokens?.csrftoken;
 
@@ -312,7 +340,8 @@ export default class OAuthAuth implements AuthProvider {
     /**
      * Returns an axios instance pre-configured with the OAuth Bearer token.
      * Each request made through this instance will include an `Authorization: Bearer` header
-     * populated with a freshly-validated access token.
+     * populated with a freshly-validated access token, and the `crossorigin` parameter that the MediaWiki API
+     * requires to accept that header from a web app on another site.
      *
      * @returns Configured axios instance
      * @example
@@ -324,8 +353,8 @@ export default class OAuthAuth implements AuthProvider {
 
         instance.interceptors.request.use(async (config) => {
             const token = await this.getValidAccessToken();
-            config.headers = config.headers ?? {};
             config.headers['Authorization'] = `Bearer ${token}`;
+            config.params = { ...config.params, crossorigin: '' };
             return config;
         });
 

@@ -12,14 +12,16 @@ import { AliasChange } from '../diff/aliasDiff';
 import { LabelChange } from '../diff/labelDiff';
 import { SiteLinkChange } from '../diff/siteLinkDiff';
 import { AuthProvider } from '../../auth/types';
-import { APIError, findErrorCode, mapAPIError } from '../../auth/errors';
-import { retryAfterFromHeaders } from '../../auth/utilities';
+import OAuthAuth from '../../auth/OAuthAuth';
+import { APIError } from '../../auth/errors';
 import type { MergeConflict } from '../merge/conflicts';
 import { rememberOriginal } from '../merge/history';
+import requireUserAgent from '../requireUserAgent';
 import mergeItems, { copyItem, findNewest, validateStatementIds } from '../merge/mergeItems';
 
-import corsCheck from './corsCheck';
+import callServer, { throwAPIError } from './callServer';
 import requestItem from './request';
+import requireOrigin from './requireOrigin';
 
 /**
  * API Documentation is scarce, so here is a semi-comprehensive list of all pages that contain information about the API:
@@ -41,10 +43,14 @@ interface CommonUploadOptions {
     maxLag?: number; // The max lag in seconds for the API request (see https://www.mediawiki.org/wiki/Manual:Maxlag_parameter)
 
     server?: string; // The API endpoint to use (defaults to Wikidata)
-    origin?: string; // The origin to use for the API calls, aka the "domain" of the web app (only needed for CORS)
+    /**
+     * Required in a browser, where the server has to allow requests from your web app (CORS).
+     * Use `'*'` for an anonymous upload, or the address of your web app. It is ignored with `OAuthAuth`,
+     * which does not need it.
+     */
+    origin?: string;
 
     axiosOptions?: AxiosRequestConfig; // The options to pass to axios
-    userAgent?: string; // The user agent to use for the request (required for anonymous uploads)
 }
 
 /** How to deal with edits that others made. */
@@ -71,12 +77,16 @@ export type UploadOptions = CommonUploadOptions & ConflictOptions & (
         anonymous?: false;
         /** Require a registered user or bot account for this authenticated edit. */
         assert?: 'user' | 'bot';
+        /** Ignored, because the provider supplies the user agent. */
+        userAgent?: string;
     }
     | {
         auth?: never;
         anonymous: true;
         /** Require an anonymous session for this edit. */
         assert?: 'anon';
+        /** Identifies your application to the server, such as `my-app/1.0 (me@example.com)`. */
+        userAgent: string;
     }
 );
 
@@ -340,7 +350,9 @@ interface Session {
     csrfToken: string;
     axiosInstance: AxiosInstance;
     server: string;
-    userAgent: string | undefined;
+    userAgent: string;
+    /** Undefined when it is not needed. */
+    origin: string | undefined;
 }
 
 /**
@@ -361,7 +373,7 @@ async function sendEdit(
     options: UploadOptions,
     session: Session
 ): Promise<Item> {
-    const { csrfToken, axiosInstance, server, userAgent } = session;
+    const { csrfToken, axiosInstance, server, userAgent, origin } = session;
     const parameters = {
         tags: options.tags,
         data: JSON.stringify(data),
@@ -376,7 +388,7 @@ async function sendEdit(
     const postString = stringify(parameters, { arrayFormat: 'repeat' });
 
     const isNewItem = data.id === undefined;
-    const url = generateURL(server, isNewItem, options.origin);
+    const url = generateURL(server, isNewItem, origin);
 
     const editEntityConfig: AxiosRequestConfig = {
         ...options.axiosOptions,
@@ -385,19 +397,16 @@ async function sendEdit(
         data: postString,
         headers: {
             ...options.axiosOptions?.headers,
-            ...(userAgent ? { 'User-Agent': userAgent } : {})
+            'User-Agent': userAgent
         }
     };
 
-    const response = await axiosInstance<WbeditentityResponse>(editEntityConfig);
+    const response = await callServer(
+        'The upload', () => axiosInstance<WbeditentityResponse>(editEntityConfig)
+    );
     const { data: responseData } = response;
 
-    if (typeof responseData?.error?.code === 'string') {
-        // API descriptions and response details may echo credentials or edit content.
-        const code = findErrorCode({ code: responseData.error.code, messages: responseData.error.messages });
-        const retryAfter = retryAfterFromHeaders(response.headers);
-        throw mapAPIError(code, 'The upload was rejected by the API.', undefined, retryAfter);
-    }
+    throwAPIError(response, 'The upload was rejected by the API.');
 
     if (
         responseData?.success !== 1
@@ -409,8 +418,14 @@ async function sendEdit(
         throw new APIError('The upload returned an invalid or unsuccessful API response.');
     }
 
-    const validatedResponse = WbeditentityResponseSchema.parse(responseData);
-    return rememberOriginal(new Item(validatedResponse.entity));
+    try {
+        return rememberOriginal(new Item(WbeditentityResponseSchema.parse(responseData).entity));
+    } catch {
+        // The reason is left out, because it may repeat parts of the response
+        throw new APIError(
+            'The item was saved, but the server returned it with data that iwf does not support. Do not upload it again.'
+        );
+    }
 }
 
 /**
@@ -488,16 +503,21 @@ async function uploadExistingItem(
  * @param [options.maxLag] The max lag in seconds for the API request (see https://www.mediawiki.org/wiki/Manual:Maxlag_parameter)
  * @param [options.assert] Session assertion sent to the API (user, bot, or anon)
  * @param [options.server] The API endpoint to use (defaults to Wikidata)
- * @param [options.origin] The origin to use for the API calls, aka the "domain" of the web app (only needed for CORS)
+ * @param [options.origin] Required in a browser: `'*'` for an anonymous upload, or the address of your web app.
+ * It is not needed with `OAuthAuth`.
  * @param [options.axiosOptions] The options to pass to axios
- * @param [options.userAgent] The user agent to use for the request (required for anonymous uploads)
- * @throws {TypeError} If two statements have the same ID, or the options contradict each other
+ * @param [options.userAgent] Identifies your application. Required for anonymous uploads, otherwise the provider has it
+ * @throws {TypeError} If two statements have the same ID, the options contradict each other, or the user agent or the
+ * origin is missing
  * @throws {APIError} With the `apiCode` `editconflict` if the item is not at `baseRevisionId`, or if others keep
  * editing it at the same moment
- * @throws {Error} If input or response data fails Wikidata schema validation, no authentication method is provided, or the upload fails
+ * @throws {NetworkError} If there is no response, for example because a browser blocked the request, or if the server has
+ * a problem (HTTP 5xx). Without a response, the edit may have been saved.
+ * @throws {IWFError} The base class of all errors that are caused by the server, the connection or the login
+ * @throws {Error} If the item fails Wikidata schema validation, or no authentication method is provided
  * @returns `{ status: 'uploaded', item }` with the saved item, or `{ status: 'conflict', conflicts }`
  * @example
- *      const item = await requestItem('Q42');
+ *      const item = await requestItem('Q42', { userAgent: 'my-app/1.0 (me@example.com)' });
  *      item.statements[0].rank = 'preferred';
  *
  *      const result = await upload(item, { summary: 'test update', auth });
@@ -508,12 +528,12 @@ async function uploadExistingItem(
  *      }
  *
  * @example
- *      // Anonymous upload
+ *      // Anonymous upload. The origin is only needed in a browser
  *      await upload(item, {
  *          summary: 'anonymous edit',
  *          anonymous: true,
- *          origin: 'https://my-app.example.com',
- *          userAgent: 'MyApp/1.0'
+ *          origin: '*',
+ *          userAgent: 'my-app/1.0 (me@example.com)'
  *      });
  */
 async function upload(item: Item, options: UploadOptions & { force: true }): Promise<UploadedResult>;
@@ -525,36 +545,25 @@ async function upload(item: Item, options: UploadOptions): Promise<UploadResult>
     const copy = copyItem(item);
     validateStatementIds(copy);
 
-    const authMethod = validateAuthentication(options);
+    validateAuthentication(options);
 
     const server = options.server ?? 'https://www.wikidata.org';
 
-    // Determine user agent
-    let userAgent: string | undefined;
-    if (authMethod === 'auth' && options.auth) {
-        userAgent = options.auth.getUserAgent();
-    } else if (options.userAgent) {
-        userAgent = options.userAgent;
-    }
+    const userAgent = requireUserAgent(options.auth ? options.auth.getUserAgent() : options.userAgent);
+    const { auth } = options;
 
-    // Get token and axios instance based on auth method
-    let csrfToken: string;
-    let axiosInstance: AxiosInstance;
+    // Wikibase refuses a request that has both an origin and the crossorigin parameter, which OAuthAuth adds
+    const isOAuth = auth instanceof OAuthAuth;
+    if (!isOAuth) requireOrigin(options.origin);
 
-    if (authMethod === 'auth' && options.auth) {
-        // Use the provider's authenticated CSRF token and client
-        csrfToken = await options.auth.getCsrfToken(server);
-        axiosInstance = options.auth.getAxiosInstance();
-    } else {
-        // Anonymous - use default anonymous token
-        csrfToken = '+\\';
-        axiosInstance = axios;
-    }
-
-    // Checking for CORS, browser, and origin
-    corsCheck(server, options?.origin);
-
-    const session: Session = { csrfToken, axiosInstance, server, userAgent };
+    const session: Session = {
+        // Anonymous users all have the same token
+        csrfToken: auth ? await callServer('Requesting a CSRF token', () => auth.getCsrfToken(server)) : '+\\',
+        axiosInstance: auth ? auth.getAxiosInstance() : axios,
+        server,
+        userAgent,
+        origin: isOAuth ? undefined : options.origin
+    };
 
     if (isExistingItem(copy)) return uploadExistingItem(copy, item, options, session);
 

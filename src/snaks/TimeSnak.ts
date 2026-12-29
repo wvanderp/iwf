@@ -222,13 +222,11 @@ export default class TimeSnak extends Snak {
      * @param year The year of the date.
      * @param month The month of the date (1-12), so just the normal months.
      * @param day The day of the date (1-31).
-     * @param calendarModel The calendar model for the snak.
+     * @param calendarModel The calendar model for the snak. Its URI starts with http://, because it identifies an entity.
      * @returns The TimeSnak.
      * @example
      *    const snak = TimeSnak.fromDate('P1619', 2020, 1, 30, 'http://www.wikidata.org/entity/Q1985727');
      */
-    // Wikidata calendar model URIs use http:// by convention (entity identifiers, not network protocols)
-     
     static fromDate(property: PString, year: number, month: number, day: number, calendarModel: CalendarModels = 'http://www.wikidata.org/entity/Q1985727'): TimeSnak {
         const isoString = formatISOString(year, month, day);
         return new TimeSnak({
