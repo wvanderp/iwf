@@ -1,4 +1,5 @@
 import axios from 'axios';
+import MockAdapter from 'axios-mock-adapter';
 import OAuthAuth from '../../../src/auth/OAuthAuth';
 import { AuthExpiredError, NotLoggedInError, PermissionDeniedError } from '../../../src/auth/errors';
 
@@ -16,17 +17,6 @@ type OAuthAuthInternal = {
         expiresAt: number;
     };
     csrfTokenCache: Map<string, string>;
-};
-
-type AxiosInstanceWithHandlers = ReturnType<OAuthAuth['getAxiosInstance']> & {
-    interceptors: {
-        request: {
-            handlers: Array<{
-                fulfilled: (config: { headers?: Record<string, string> }) =>
-                    Promise<{ headers: Record<string, string> }> | { headers: Record<string, string> };
-            }>;
-        };
-    };
 };
 
 /**
@@ -383,11 +373,13 @@ describe('OAuthAuth', () => {
             expiresAt: Math.floor(Date.now() / 1000) + 3600
         };
 
-        const instance = auth.getAxiosInstance() as unknown as AxiosInstanceWithHandlers;
-        const requestHandler = instance.interceptors.request.handlers[0].fulfilled;
-        const config = await requestHandler({});
+        const instance = auth.getAxiosInstance();
+        const mock = new MockAdapter(instance);
+        mock.onGet('https://www.wikidata.org/w/api.php').reply(200);
 
-        expect(config.headers.Authorization).toBe('Bearer current-token');
+        await instance.get('https://www.wikidata.org/w/api.php');
+
+        expect(mock.history.get[0].headers?.Authorization).toBe('Bearer current-token');
     });
 
     it('clears state on logout and reports authentication status', () => {

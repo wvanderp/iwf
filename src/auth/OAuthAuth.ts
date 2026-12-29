@@ -353,7 +353,6 @@ export default class OAuthAuth implements AuthProvider {
 
         instance.interceptors.request.use(async (config) => {
             const token = await this.getValidAccessToken();
-            config.headers = config.headers ?? {};
             config.headers['Authorization'] = `Bearer ${token}`;
             config.params = { ...config.params, crossorigin: '' };
             return config;
