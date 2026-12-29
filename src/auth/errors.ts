@@ -316,6 +316,12 @@ export type MappedAPIError =
  *  // error is a RateLimitedError with error.retryAfter === 5
  */
 export function mapAPIError(
+    apiErrorCode: 'ratelimited' | 'maxlag',
+    message: string,
+    details?: APIErrorDetails,
+    retryAfter?: number
+): RateLimitedError;
+export function mapAPIError(
     apiErrorCode: 'notloggedin' | 'assertuserfailed' | 'assertnameduserfailed',
     message: string,
     details?: APIErrorDetails
@@ -330,12 +336,6 @@ export function mapAPIError(
     message: string,
     details?: APIErrorDetails
 ): PermissionDeniedError;
-export function mapAPIError(
-    apiErrorCode: 'ratelimited' | 'maxlag',
-    message: string,
-    details?: APIErrorDetails,
-    retryAfter?: number
-): RateLimitedError;
 export function mapAPIError(
     apiErrorCode: 'abusefilter-disallowed' | 'abusefilter-warning',
     message: string,
