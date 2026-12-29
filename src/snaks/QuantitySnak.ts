@@ -101,7 +101,7 @@ export default class QuantitySnak extends Snak {
     }
 
     /**
-     * The unit as a Wikidata entity URI, or '1' when the quantity has no unit.
+     * The unit as a Wikibase entity URI, or '1' when the quantity has no unit.
      * Snaks without a value (novalue/somevalue) default to '1'.
      *
      * @returns The unit.
@@ -228,25 +228,35 @@ export default class QuantitySnak extends Snak {
      * @param quantity Amount of the quantity.
      * @param [lowerBound] LowerBound of the quantity.
      * @param [upperBound] UpperBound of the quantity.
-     * @param [unit] Unit of the quantity.
+     * @param [unit] A Wikidata item ID or a full HTTP or HTTPS entity URI on any Wikibase.
+     *     A full URI is stored unchanged. Omit the unit for a dimensionless quantity.
      * @returns A snak with the given properties.
      * @example
      *     const snak = QuantitySnak.fromNumbers('P1215', 1);
+     * @example
+     *     const length = QuantitySnak.fromNumbers('P2043', 5, null, null, 'https://example.org/entity/Q42');
      */
     static fromNumbers(
         property: PString,
         quantity: number,
         lowerBound?: number | null,
         upperBound?: number | null,
-        unit?: QString
+        unit?: QString | `http://${string}` | `https://${string}`
     ): QuantitySnak {
+        let unitUri = '1';
+        if (unit) {
+            unitUri = unit.startsWith('http://') || unit.startsWith('https://')
+                ? unit
+                : `http://www.wikidata.org/entity/${unit}`;
+        }
+
         return new QuantitySnak({
             snaktype: 'value',
             property,
             datavalue: {
                 value: {
                     amount: quantity.toString(),
-                    unit: unit ? `http://www.wikidata.org/entity/${unit}` : '1',
+                    unit: unitUri,
                     upperBound: upperBound?.toString(),
                     lowerBound: lowerBound?.toString()
                 },

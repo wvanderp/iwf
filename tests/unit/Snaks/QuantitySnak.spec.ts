@@ -308,6 +308,23 @@ describe('Quantity Snak', () => {
     });
 
     describe('fromNumbers', () => {
+        it.each([
+            'https://example.org/wikibase/entity/Q42',
+            'http://units.example.org/id/Q42'
+        ] as const)('preserves the unit URI %s through a JSON round trip', (unit) => {
+            const snak = QuantitySnak.fromNumbers('P1215', 1, 0.5, 2, unit);
+            const json = snak.toJSON();
+
+            expect(snak.unit).toBe(unit);
+            expect(json.datavalue?.value.unit).toBe(unit);
+            expect(new QuantitySnak(json).toJSON()).toEqual(json);
+        });
+
+        it('keeps an empty unit from JavaScript callers dimensionless', () => {
+            const snak = QuantitySnak.fromNumbers('P1215', 1, null, null, '' as never);
+            expect(snak.unit).toBe('1');
+        });
+
         it('should create a snak from numbers with the minium arguments', () => {
             const snak = QuantitySnak.fromNumbers('P1215', 1);
             expect(snak.property).toEqual('P1215');
