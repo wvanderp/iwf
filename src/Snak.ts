@@ -15,6 +15,10 @@ export default abstract class Snak {
     /** A place to store the internalID so that it does not change if the contents of the object change. */
     private _internalID = '';
 
+    /**
+     * Whether the snak has a value, an unknown value ("somevalue") or no value ("novalue").
+     * Setting any part of the value changes it to "value".
+     */
     snaktype: WikidataSnakType;
 
     property: PString;
@@ -63,6 +67,21 @@ export default abstract class Snak {
      */
     public get hasValue(): boolean {
         return this.snaktype === 'value';
+    }
+
+    /**
+     * Makes this a value snak when a part of its value is set. Every setter of a value goes through this method,
+     * because `toJSON()` leaves the value out of any other snak, so the edit would be lost without an error.
+     *
+     * One part is enough, even if the value needs more of them. An upload rejects a value that is not complete.
+     * Clearing a part does not turn the snak into "no value", because that is a statement of fact.
+     *
+     * @param part The part of the value that is set.
+     * @example
+     *     this.markAsValue(value);
+     */
+    protected markAsValue(part: string | number | null | undefined): void {
+        if (part !== undefined && part !== null) this.snaktype = 'value';
     }
 
     /**

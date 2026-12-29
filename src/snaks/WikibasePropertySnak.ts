@@ -46,13 +46,7 @@ export default class WikibasePropertySnak extends Snak {
      * @property {PString | undefined} value The value that you want to set.
      */
     public set id(value: PString | undefined) {
-        if (value === undefined) {
-            this._numericID = undefined;
-            this.snaktype = 'novalue';
-            return;
-        }
-
-        this._numericID = Number.parseInt(value.slice(1), 10);
+        this.numericID = value === undefined ? undefined : Number.parseInt(value.slice(1), 10);
     }
 
     /**
@@ -70,11 +64,8 @@ export default class WikibasePropertySnak extends Snak {
      * @property {number | undefined} value The numeric ID to be set in the snak.
      */
     public set numericID(value: number | undefined) {
-        if (value === undefined) {
-            this.snaktype = 'novalue';
-        }
-
         this._numericID = value;
+        this.snaktype = value === undefined ? 'novalue' : 'value';
     }
 
     /**

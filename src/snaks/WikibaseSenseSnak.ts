@@ -37,10 +37,11 @@ export default class WikibaseSenseSnak extends Snak {
      * The lexeme ID will take the form L{number}-S{number}.
      *
      * @alias id
-     * @returns The value of the snak.
+     * @returns The value of the snak. Undefined if there is no value, or if one of its parts is missing.
      */
     public get id(): string | undefined {
-        return this.hasValue ? `L${this._lexemeId}-S${this._senseId}` : undefined;
+        if (!this.hasValue || this._lexemeId === undefined || this._senseId === undefined) return undefined;
+        return `L${this._lexemeId}-S${this._senseId}`;
     }
 
     /**
@@ -57,6 +58,7 @@ export default class WikibaseSenseSnak extends Snak {
 
         this._lexemeId = Number.parseInt(value.split('-')[0].slice(1), 10);
         this._senseId = Number.parseInt(value.split('-')[1].slice(1), 10);
+        this.markAsValue(value);
     }
 
     /**
@@ -77,6 +79,7 @@ export default class WikibaseSenseSnak extends Snak {
         }
 
         this._lexemeId = value;
+        this.markAsValue(value);
     }
 
     /**
@@ -97,10 +100,25 @@ export default class WikibaseSenseSnak extends Snak {
         }
 
         this._senseId = value;
+        this.markAsValue(value);
     }
 
     /**
+     * Gets the ID for the JSON.
      *
+     * @throws {Error} If only one part of the ID is set.
+     * @returns The ID.
+     * @example
+     *     const id = this.getCompleteId();
+     */
+    private getCompleteId(): string {
+        const { id } = this;
+        if (id === undefined) throw new Error('The sense ID is not complete. Set both lexemeId and senseId.');
+        return id;
+    }
+
+    /**
+     * @throws {Error} If only one part of the ID is set.
      * @returns The snak as JSON.
      * @example
      *      const json = WikibaseSenseSnak.toJson();
@@ -112,7 +130,7 @@ export default class WikibaseSenseSnak extends Snak {
             hash: this.hash,
             datavalue: this.hasValue ? {
                 value: {
-                    id: `L${this._lexemeId}-S${this._senseId}`,
+                    id: this.getCompleteId(),
                     'entity-type': 'sense'
                 },
                 type: 'wikibase-entityid'

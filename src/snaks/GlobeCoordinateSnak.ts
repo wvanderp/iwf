@@ -14,23 +14,16 @@ const dataType = 'globe-coordinate';
  * @class
  */
 export default class GlobeCoordinateSnak extends Snak {
-    /** The latitude of the Coordinate */
-    latitude: number | undefined;
+    private _latitude: number | undefined;
 
-    /** The longitude of the Coordinate */
-    longitude: number | undefined;
+    private _longitude: number | undefined;
 
     /** The altitude of the Coordinate */
     altitude: null | undefined;
 
-    /** The precision of the Coordinate */
-    precision: number | undefined;
+    private _precision: number | undefined;
 
-    /**
-     * The "globe" that this coordinate refers to.
-     * Globe defaults to "Earth" (globe: http://www.wikidata.org/entity/Q2).
-     */
-    globe: string | undefined;
+    private _globe: string | undefined;
 
     datatype = dataType;
 
@@ -43,11 +36,79 @@ export default class GlobeCoordinateSnak extends Snak {
     constructor(snak: WikidataGlobeCoordinateSnak) {
         super(snak, GlobeCoordinateSnakSchema);
 
-        this.latitude = snak.datavalue?.value.latitude;
-        this.longitude = snak.datavalue?.value.longitude;
+        this._latitude = snak.datavalue?.value.latitude;
+        this._longitude = snak.datavalue?.value.longitude;
         this.altitude = snak.datavalue?.value.altitude;
-        this.precision = snak.datavalue?.value.precision;
-        this.globe = snak.datavalue?.value.globe;
+        this._precision = snak.datavalue?.value.precision;
+        this._globe = snak.datavalue?.value.globe;
+    }
+
+    /**
+     * The latitude of the coordinate.
+     *
+     * @returns The latitude.
+     */
+    get latitude(): number | undefined {
+        return this._latitude;
+    }
+
+    /**
+     * @param value The new latitude. Setting it makes this a value snak.
+     */
+    set latitude(value: number | undefined) {
+        this._latitude = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The longitude of the coordinate.
+     *
+     * @returns The longitude.
+     */
+    get longitude(): number | undefined {
+        return this._longitude;
+    }
+
+    /**
+     * @param value The new longitude. Setting it makes this a value snak.
+     */
+    set longitude(value: number | undefined) {
+        this._longitude = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The precision of the coordinate, in degrees.
+     *
+     * @returns The precision.
+     */
+    get precision(): number | undefined {
+        return this._precision;
+    }
+
+    /**
+     * @param value The new precision. Setting it makes this a value snak.
+     */
+    set precision(value: number | undefined) {
+        this._precision = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The URI of the globe that the coordinate is on, such as `http://www.wikidata.org/entity/Q2` for Earth.
+     *
+     * @returns The globe.
+     */
+    get globe(): string | undefined {
+        return this._globe;
+    }
+
+    /**
+     * @param value The new globe. Setting it makes this a value snak.
+     */
+    set globe(value: string | undefined) {
+        this._globe = value;
+        this.markAsValue(value);
     }
 
     /**

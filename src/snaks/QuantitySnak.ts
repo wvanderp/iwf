@@ -52,11 +52,7 @@ export default class QuantitySnak extends Snak {
 
     private _lowerBound: string | undefined = undefined;
 
-    /**
-     * The unit as a Wikidata entity URI, or '1' when the quantity has no unit.
-     * Snaks without a value (novalue/somevalue) default to '1'.
-     */
-    unit: string;
+    private _unit: string;
 
     datatype = dataType;
 
@@ -93,7 +89,7 @@ export default class QuantitySnak extends Snak {
 
         // novalue and somevalue snaks have no datavalue, so they have no unit either
         if (snak.snaktype !== 'value' && snak.datavalue === undefined) {
-            this.unit = '1';
+            this._unit = '1';
             return;
         }
 
@@ -101,7 +97,25 @@ export default class QuantitySnak extends Snak {
             throw new Error('unit is not defined');
         }
 
-        this.unit = snak.datavalue.value.unit;
+        this._unit = snak.datavalue.value.unit;
+    }
+
+    /**
+     * The unit as a Wikidata entity URI, or '1' when the quantity has no unit.
+     * Snaks without a value (novalue/somevalue) default to '1'.
+     *
+     * @returns The unit.
+     */
+    get unit(): string {
+        return this._unit;
+    }
+
+    /**
+     * @param value The new unit. Setting it makes this a value snak.
+     */
+    set unit(value: string) {
+        this._unit = value;
+        this.markAsValue(value);
     }
 
     /**
@@ -121,6 +135,7 @@ export default class QuantitySnak extends Snak {
         }
 
         this._amount = formatNumberFromNumber(number);
+        this.markAsValue(number);
     }
 
     /**
@@ -140,6 +155,7 @@ export default class QuantitySnak extends Snak {
         }
 
         this._upperBound = formatNumberFromNumber(number);
+        this.markAsValue(number);
     }
 
     /**
@@ -159,6 +175,7 @@ export default class QuantitySnak extends Snak {
         }
 
         this._lowerBound = formatNumberFromNumber(number);
+        this.markAsValue(number);
     }
 
     /**
@@ -230,8 +247,8 @@ export default class QuantitySnak extends Snak {
                 value: {
                     amount: quantity.toString(),
                     unit: unit ? `http://www.wikidata.org/entity/${unit}` : '1',
-                    upperBound: upperBound ? upperBound.toString() : undefined,
-                    lowerBound: lowerBound ? lowerBound.toString() : undefined
+                    upperBound: upperBound?.toString(),
+                    lowerBound: lowerBound?.toString()
                 },
                 type: 'quantity'
             },

@@ -3,7 +3,6 @@
 [![Test](https://github.com/wvanderp/iwf/actions/workflows/test.yml/badge.svg)](https://github.com/wvanderp/iwf/actions/workflows/test.yml)
 [![npm](https://img.shields.io/npm/dm/iwf)](https://www.npmjs.com/package/iwf)
 [![codecov](https://codecov.io/gh/wvanderp/iwf/branch/main/graph/badge.svg?token=6CPZPAOAUP)](https://codecov.io/gh/wvanderp/iwf)
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fwvanderp%2Fiwf.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fwvanderp%2Fiwf?ref=badge_shield)
 
 A TypeScript library that simplifies working with Wikidata through an intuitive object-oriented interface.
 Wikidata is a free knowledge base that anyone can edit, serving as a central storage for structured data used by Wikipedia and other Wikimedia projects.
@@ -13,7 +12,7 @@ Wikidata is a free knowledge base that anyone can edit, serving as a central sto
 - Request and parse Wikidata items
 - Object-oriented interface for working with Wikidata entities
 - Full TypeScript support with comprehensive type definitions
-- Upload changes back to Wikidata with automatic diff generation
+- Upload changes back to Wikidata, merged with the edits that others made in the meantime
 - Handle labels, descriptions, aliases, statements, and sitelinks
 - Support for both anonymous and authenticated operations
 
@@ -67,10 +66,112 @@ await upload(item, {
 });
 ```
 
+## Editing an existing item
+
+Fetch an item, edit it, and upload it. Someone else may have edited it in the meantime. IWF combines both sets of
+changes, and only asks you about real conflicts:
+
+```typescript
+import { requestItem, upload } from 'iwf';
+
+const item = await requestItem('Q42', { userAgent: 'YourApp/1.0' });
+item.statements[0].rank = 'preferred';
+
+const result = await upload(item, { auth, summary: 'Update rank' });
+
+if (result.status === 'uploaded') {
+    // Includes the edits of others. Continue editing this item.
+    console.log(result.item);
+} else {
+    // Nothing was uploaded
+    showConflicts(result.conflicts);
+}
+```
+
+`upload()` always compares your item with the latest version on the server first:
+
+| What happened | Result |
+| --- | --- |
+| Only you changed it | Your change is uploaded |
+| Only someone else changed it | Their change is kept |
+| Both made the same change, or added an equal statement | Not a conflict, and nothing is duplicated |
+| Both changed the same part in different ways | Conflict |
+| One changed it and the other removed it | Conflict |
+
+Statements are matched by ID and compared as a whole: if you change the rank and someone else adds a reference, that is
+a conflict. Labels and descriptions are matched by language, and sitelinks by site. Aliases never conflict.
+
+### Resolving conflicts
+
+Every conflict has the `original`, `mine` and `theirs` version. A version is `undefined` if it does not exist there, for
+example because someone removed it. Choose one, or give another answer:
+
+```typescript
+conflict.useMine();
+conflict.useTheirs();
+conflict.use(editedStatement);
+
+await upload(item, { auth, summary: 'Update rank' }); // the same call as before
+```
+
+The item remembers the choices. If you did not answer every conflict, the upload returns the ones that are left. If your
+version or theirs changes after you chose, you get that conflict again.
+
+Check `conflict.type` to find out what it is about:
+
+```typescript
+import type { MergeConflict } from 'iwf';
+
+function describe(conflict: MergeConflict): string {
+    switch (conflict.type) {
+        case 'statement':
+            return `Statement ${conflict.id}: ${conflict.mine?.rank} or ${conflict.theirs?.rank}`;
+        case 'siteLink':
+            return `${conflict.site}: ${conflict.mine?.title} or ${conflict.theirs?.title}`;
+        default:
+            return `${conflict.type} (${conflict.language}): ${conflict.mine?.value} or ${conflict.theirs?.value}`;
+    }
+}
+```
+
+### Checking for conflicts beforehand
+
+`checkForConflicts()` does the same check without uploading. It has no network access and does not change the items.
+
+```typescript
+import { checkForConflicts, requestItem } from 'iwf';
+
+const conflicts = checkForConflicts(item, await requestItem('Q42')); // [] if there are none
+```
+
+### Saving unfinished edits
+
+An item from `requestItem()` or `upload()` remembers how it was fetched. That is how IWF knows whether you removed
+something or someone else added it. `toJSON()` has the Wikidata format and cannot store this, so use `toSaved()`:
+
+```typescript
+import { Item } from 'iwf';
+
+localStorage.setItem('Q42', JSON.stringify(item.toSaved())); // edits, original and choices
+const restored = Item.fromSaved(JSON.parse(localStorage.getItem('Q42')!));
+```
+
+For an item that does not remember this, such as `new Item(item.toJSON())` or one built by hand, IWF cannot tell who made
+a difference. Unless nothing changed since its `lastrevid`, every existing part that differs or is missing is then a
+conflict. Missing aliases are kept.
+
+### Uploading despite conflicts
+
+```typescript
+await upload(item, { auth, summary: 'Update rank', force: true });
+```
+
+With `force`, your version wins every conflict that you did not answer. It is not a blind overwrite: edits by others that
+do not conflict with yours are kept. If the item does not remember how it was fetched, nothing is removed.
+
 ## Reviewing changes
 
-`original.diff(edited)` lists what changed between two versions of an item. `upload()` uses the same
-comparison to find out what to remove. Every change has a `type`, an `action`, and an `old` and/or `new` value.
+`original.diff(edited)` lists what changed between two versions of an item. Every change has a `type`, an `action`, and an `old` and/or `new` value.
 
 ```typescript
 import { Item, requestItem } from 'iwf';
@@ -161,15 +262,11 @@ const auth = new BearerTokenAuth({
 const item = await requestItem('Q42', {
     userAgent: auth.getUserAgent(),
 });
-// Review and modify this item before saving. Keep its original lastrevid.
-if (item.lastrevid === undefined) {
-    throw new Error('A reviewed revision is required before saving.');
-}
+// Review and modify this item before saving.
 
-await upload(item, {
+const result = await upload(item, {
     auth,
     summary: 'Reviewed Wikidata suggestions',
-    baseRevisionId: item.lastrevid,
     assert: 'user',
     maxLag: 5,
 });
@@ -194,28 +291,24 @@ Bearer errors omit raw Axios configs, responses, and causes to protect credentia
 
 ## Upload options and errors
 
-`AuthProvider` and `UploadOptions` are exported for custom providers and typed integrations. Existing upload calls can omit `baseRevisionId` and `assert`.
+`AuthProvider` and `UploadOptions` are exported for custom providers and typed integrations. Only `summary` and either `auth` or `anonymous` are required.
 
-### Uploading replaces the whole item
+### Statement IDs
 
-`upload()` makes the item on the server equal to yours, so **everything your item does not contain is removed**.
-
-- **Edit a fetched item.** Get it with `requestItem()` and change that. An item built with `Item.fromNothing()` that only has an ID and a label removes all other labels, statements, and sitelinks. It also has no `lastrevid`, so changes by others are overwritten without a warning.
-- **Continue with the returned item.** `upload()` returns the item as it was saved. Uploading an older copy again throws an `APIError` with the `apiCode` `editconflict`.
 - **Keep the statement IDs.** A statement without its ID is replaced by a new one, even when nothing else changed.
 - **Clear the ID of a copied statement.** Two statements with the same ID throw a `TypeError`. An ID that was copied from another item is rejected by Wikibase.
 
-### Reviewed revisions: `baseRevisionId`
+### Edits at the same moment
 
-`baseRevisionId` is optional for existing items and is sent unchanged as `baserevid`. New items have no revision to review: supplying `baseRevisionId` for an item without an ID throws `TypeError` before any network request.
+IWF sends the revision that it merged with, as `baserevid`. If someone edits the item between that check and the upload, Wikidata answers with an edit conflict. IWF then merges again with the newest version, at most three times. After that it throws an `APIError` with the `apiCode` `editconflict`, and you can try again.
 
-IWF fetches the existing item to detect removals and rejects the upload if its revision differs from `baseRevisionId`. Preserve the revision you reviewed, rather than replacing it with a revision fetched just before saving.
+Wikibase itself combines some edits instead of reporting them, so this is not a guarantee: if two people edit the same statement at that very moment, the last edit can win. See the [Wikibase conflict reference](https://doc.wikimedia.org/Wikibase/master/php/interfaceWikibase_1_1Repo_1_1EditEntity_1_1EditEntity.html).
 
-For changes between that read and the write, IWF relies on Wikibase's conflict handling. Wikibase can merge some concurrent changes, so this is not an atomic “reject every stale revision” guarantee. See the [Wikibase conflict reference](https://doc.wikimedia.org/Wikibase/master/php/interfaceWikibase_1_1Repo_1_1EditEntity_1_1EditEntity.html).
+### Only uploading a reviewed revision: `baseRevisionId`
 
-Two people editing the same statement between that read and the write do not cause a conflict: the last edit wins.
+Normally you do not need this option. Use it when an edit may only be applied to the exact revision that was reviewed. If the item has a newer revision, the upload fails with an `APIError` with the `apiCode` `editconflict`, instead of merging. It is not retried.
 
-Both preflight conflicts and API `editconflict` responses expose `APIError.apiCode === 'editconflict'`, regardless of authentication provider. Conflicts are not retried; fetch and review the item again.
+Supplying `baseRevisionId` for an item without an ID, or together with `force`, throws a `TypeError` before any network request.
 
 ### Session assertions: `assert`
 
@@ -228,6 +321,16 @@ Uploads with bearer tokens, bot passwords, browser OAuth, and anonymous sessions
 Wikibase reports rate limits and CAPTCHAs during an edit as a generic `failed-save`. IWF recognises these and throws `RateLimitedError` (`ratelimited`) and `CaptchaNeededError` (`captcha`) instead. New accounts can only make a few edits per minute, so wait a minute and try again after a `RateLimitedError`.
 
 API error messages are fixed and do not include the API's raw `info` or response details. Missing or malformed unsuccessful responses throw `APIError`. Bearer access-token rejection follows the additional `AuthExpiredError` rules above.
+
+## Upgrading from version 3 to 4
+
+- **`upload()` returns a result.** Replace `const saved = await upload(item, options)` by a check of `result.status`, and use `result.item`. TypeScript points out where.
+- **`upload()` merges.** It used to make the item on the server equal to yours, and deleted what yours did not contain. Now it only removes what you removed. Outdated items are merged instead of rejected with `editconflict`.
+- **Items built by hand** or copied with `new Item(item.toJSON())` can give conflicts. Edit the item from `requestItem()` instead, and store edits with `toSaved()`.
+- **`baseRevisionId`** is no longer needed to protect the edits of others. It still rejects every newer revision.
+- **`diff()`** reports an edited statement or sitelink title as one `update`, and a renamed alias as `add` and `remove`.
+- **Setting any part of the value of a "no value" or "unknown value" snak**, such as `value`, `time` or `amount`, now makes it a value. You no longer need to set `snaktype` yourself. If the value is not complete, the upload is rejected.
+- **The value fields of snaks**, such as `StringSnak.value`, are now getters and setters, so `{ ...snak }` does not copy them. Use `snak.toJSON()`.
 
 ## Documentation
 
@@ -246,7 +349,5 @@ There is a [FUTURE.md](FUTURE.md) file that contains ideas for future developmen
 ## License
 
 [MIT](LICENSE)
-
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fwvanderp%2Fiwf.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fwvanderp%2Fiwf?ref=badge_large)
 
 Type checking uses TypeScript 7 through the typescript7 package alias. TypeScript 6 remains installed for ESLint and TypeDoc, which require its compiler API.

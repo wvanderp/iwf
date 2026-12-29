@@ -3,7 +3,7 @@ import MockAdapter from 'axios-mock-adapter';
 
 import Item from '../../../../src/Item';
 import BearerTokenAuth from '../../../../src/auth/BearerTokenAuth';
-import upload, { generateUploadData } from '../../../../src/utils/api/upload';
+import upload from '../../../../src/utils/api/upload';
 
 describe('upload preflight', () => {
     const site = 'https://www.wikidata.org';
@@ -33,11 +33,6 @@ describe('upload preflight', () => {
         expect(getCsrfToken).not.toHaveBeenCalled();
         expect(publicMock.history).toHaveLength(0);
         expect(authenticatedMock.history).toHaveLength(0);
-    });
-
-    it('rejects a reviewed revision when generating a new item payload directly', async () => {
-        await expect(generateUploadData(Item.fromNothing(), site, 123)).rejects.toThrow(TypeError);
-        expect(publicMock.history).toHaveLength(0);
     });
 
     it('rejects a reviewed revision for an anonymous new item before any network request', async () => {

@@ -8,15 +8,10 @@ import {
     Statement,
     WikibaseItemSnak
 } from '../../../../src';
-import requestItem from '../../../../src/utils/api/request';
 
 // Mock axios
 vi.mock('axios');
 const mockedAxios = vi.mocked(axios);
-
-// Mock requestItem
-vi.mock('../../../../src/utils/api/request');
-const mockRequestItem = vi.mocked(requestItem);
 
 // Mock BotPasswordAuth for testing
 const mockBotPasswordAuth = {
@@ -201,13 +196,7 @@ describe('upload', () => {
 });
 
 describe('generateUploadData', () => {
-    const server = 'https://www.wikidata.org';
-
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('should add a remove entry for removed statements that have an id', async () => {
+    it('should add a remove entry for removed statements that have an id', () => {
         const statement = Statement.fromSnak(WikibaseItemSnak.fromID('P111', 'Q2'));
         statement.id = 'S1';
 
@@ -231,15 +220,13 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        mockRequestItem.mockResolvedValue(original);
-
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         expect(data.claims.P111).toBeDefined();
         expect(data.claims.P111[0]).toEqual({ remove: '', id: 'S1' });
     });
 
-    it('should not add a remove entry for removed statements without an id', async () => {
+    it('should not add a remove entry for removed statements without an id', () => {
         const statement = Statement.fromSnak(WikibaseItemSnak.fromID('P222', 'Q2'));
         // no id set
 
@@ -263,14 +250,12 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        mockRequestItem.mockResolvedValue(original);
-
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         expect(data.claims.P222).toBeUndefined();
     });
 
-    it('should add remove entries for labels, descriptions, aliases and sitelinks', async () => {
+    it('should add remove entries for labels, descriptions, aliases and sitelinks', () => {
         const original = new Item({
             type: 'item',
             id: 'Q3',
@@ -291,9 +276,7 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        mockRequestItem.mockResolvedValue(original);
-
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         // Labels and descriptions should be set to an empty value
         expect(data.labels.en).toEqual({ language: 'en', value: '' });
@@ -307,7 +290,7 @@ describe('generateUploadData', () => {
         expect(data.sitelinks.enwiki).toEqual({ site: 'enwiki', title: '' });
     });
 
-    it('should reuse existing claims array when property already has entries', async () => {
+    it('should reuse existing claims array when property already has entries', () => {
         const kept = Statement.fromSnak(WikibaseItemSnak.fromID('P111', 'Q10'));
         kept.id = 'S-kept';
 
@@ -334,23 +317,19 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        mockRequestItem.mockResolvedValue(original);
-
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         // The kept statement should be in the array along with the remove entry
         expect(data.claims.P111.length).toBeGreaterThanOrEqual(2);
         expect(data.claims.P111).toContainEqual({ remove: '', id: 'S-removed' });
     });
 
-    it('should send only the remaining aliases when a language still has some', async () => {
+    it('should send only the remaining aliases when a language still has some', () => {
         const original = new Item({
             type: 'item',
             id: 'Q5',
             aliases: { en: [{ language: 'en', value: 'Alias1' }, { language: 'en', value: 'Alias2' }] }
         });
-
-        mockRequestItem.mockResolvedValue(original);
 
         const updated = new Item({
             type: 'item',
@@ -362,13 +341,13 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         // Wikibase replaces the whole list with these entries, which removes Alias2
         expect(data.aliases.en).toStrictEqual([{ language: 'en', value: 'Alias1' }]);
     });
 
-    it('should skip removal entries when diff old data is incomplete', async () => {
+    it('should skip removal entries when diff old data is incomplete', () => {
         const original = Item.fromNothing();
         original.id = 'Q6';
 
@@ -378,8 +357,6 @@ describe('generateUploadData', () => {
             { type: 'description', action: 'remove', parentID: 'Q6', old: undefined },
             { type: 'siteLink', action: 'remove', parentID: 'Q6', old: undefined },
         ] as never);
-
-        mockRequestItem.mockResolvedValue(original);
 
         const updated = new Item({
             type: 'item',
@@ -391,7 +368,7 @@ describe('generateUploadData', () => {
             sitelinks: {}
         });
 
-        const data = await generateUploadData(updated, server);
+        const data = generateUploadData(original, updated);
 
         // None of the removals should have been applied since old data was missing
         expect(Object.keys(data.aliases)).toHaveLength(0);
@@ -400,8 +377,8 @@ describe('generateUploadData', () => {
         expect(Object.keys(data.sitelinks)).toHaveLength(0);
     });
 
-    it('should return the upload shape for a new item without inventing an id', async () => {
-        const data = await generateUploadData(Item.fromNothing(), server);
+    it('should return the upload shape for a new item without inventing an id', () => {
+        const data = generateUploadData(Item.fromNothing(), Item.fromNothing());
 
         expectTypeOf(data).toEqualTypeOf<import('../../../../src/types/uploadFormat').UploadFormat>();
         expect(data).not.toHaveProperty('id');
@@ -413,6 +390,5 @@ describe('generateUploadData', () => {
             claims: {},
             sitelinks: {}
         });
-        expect(mockRequestItem).not.toHaveBeenCalled();
     });
 });

@@ -37,17 +37,17 @@ export function formatISOString(year: number, month: number, day: number): strin
  * @class
  */
 export default class TimeSnak extends Snak {
-    time: string | undefined;
+    private _time: string | undefined;
 
-    timezone: number | undefined;
+    private _timezone: number | undefined;
 
-    before: number | undefined;
+    private _before: number | undefined;
 
-    after: number | undefined;
+    private _after: number | undefined;
 
-    precision: number | undefined;
+    private _precision: number | undefined;
 
-    calendarmodel: CalendarModels | undefined;
+    private _calendarmodel: CalendarModels | undefined;
 
     datatype = 'time';
 
@@ -60,12 +60,114 @@ export default class TimeSnak extends Snak {
     constructor(snak: WikidataTimeSnak) {
         super(snak, TimeSnakSchema);
 
-        this.time = snak.datavalue?.value.time;
-        this.timezone = snak.datavalue?.value.timezone;
-        this.before = snak.datavalue?.value.before;
-        this.after = snak.datavalue?.value.after;
-        this.precision = snak.datavalue?.value.precision;
-        this.calendarmodel = snak.datavalue?.value.calendarmodel;
+        this._time = snak.datavalue?.value.time;
+        this._timezone = snak.datavalue?.value.timezone;
+        this._before = snak.datavalue?.value.before;
+        this._after = snak.datavalue?.value.after;
+        this._precision = snak.datavalue?.value.precision;
+        this._calendarmodel = snak.datavalue?.value.calendarmodel;
+    }
+
+    /**
+     * The date in the Wikidata format, such as `+2020-01-30T00:00:00Z`.
+     *
+     * @returns The time.
+     */
+    get time(): string | undefined {
+        return this._time;
+    }
+
+    /**
+     * @param value The new time. Setting it makes this a value snak.
+     */
+    set time(value: string | undefined) {
+        this._time = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The offset from UTC in minutes.
+     *
+     * @returns The timezone.
+     */
+    get timezone(): number | undefined {
+        return this._timezone;
+    }
+
+    /**
+     * @param value The new timezone. Setting it makes this a value snak.
+     */
+    set timezone(value: number | undefined) {
+        this._timezone = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * How many units of the precision the date could be earlier.
+     *
+     * @returns The number of units.
+     */
+    get before(): number | undefined {
+        return this._before;
+    }
+
+    /**
+     * @param value The new number of units. Setting it makes this a value snak.
+     */
+    set before(value: number | undefined) {
+        this._before = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * How many units of the precision the date could be later.
+     *
+     * @returns The number of units.
+     */
+    get after(): number | undefined {
+        return this._after;
+    }
+
+    /**
+     * @param value The new number of units. Setting it makes this a value snak.
+     */
+    set after(value: number | undefined) {
+        this._after = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The precision of the date, such as 9 for a year and 11 for a day.
+     *
+     * @returns The precision.
+     */
+    get precision(): number | undefined {
+        return this._precision;
+    }
+
+    /**
+     * @param value The new precision. Setting it makes this a value snak.
+     */
+    set precision(value: number | undefined) {
+        this._precision = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The URI of the calendar model.
+     *
+     * @returns The calendar model.
+     */
+    get calendarmodel(): CalendarModels | undefined {
+        return this._calendarmodel;
+    }
+
+    /**
+     * @param value The new calendar model. Setting it makes this a value snak.
+     */
+    set calendarmodel(value: CalendarModels | undefined) {
+        this._calendarmodel = value;
+        this.markAsValue(value);
     }
 
     /**

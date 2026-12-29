@@ -28,7 +28,13 @@ export { default as WikibaseSenseSnak } from './snaks/WikibaseSenseSnak';
 
 export { default as requestItem } from './utils/api/request';
 export { default as upload } from './utils/api/upload';
-export type { UploadOptions } from './utils/api/upload';
+export type { ConflictResult, UploadedResult, UploadOptions, UploadResult } from './utils/api/upload';
+
+export { default as checkForConflicts } from './utils/merge/checkForConflicts';
+export type {
+    Conflict, DescriptionConflict, LabelConflict, MergeConflict, SiteLinkConflict, StatementConflict
+} from './utils/merge/conflicts';
+export type { SavedChoice, SavedItem } from './schemas/savedItem';
 
 // Auth module exports
 export * from './auth';

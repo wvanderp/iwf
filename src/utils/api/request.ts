@@ -3,6 +3,7 @@ import { WikidataResponseSchema } from '@wvanderp/wikibase-datamodel-types/zod';
 
 import Item from '../../Item';
 import { isQString } from '../guards/strings';
+import { rememberOriginal } from '../merge/history';
 import PackageJSON from '../../../package.json';
 
 /**
@@ -39,7 +40,8 @@ interface RequestConfig {
  * @param qid The ID of the entity.
  * @param config The config object.
  * @throws {Error} If the QID is invalid or returned data fails Wikidata schema validation.
- * @returns The promise of a Wikidata Item.
+ * @returns The promise of a Wikidata Item. It remembers how it was fetched, so that `upload()` can merge it
+ * with the edits of others. Use `item.toSaved()` to store it without losing that.
  * @example
  *     const item = requestItem('Q42');
  *     const item = requestItem('Q42', { userAgent: 'YourApp/1.0' });
@@ -72,5 +74,5 @@ export default async function requestItem(qid: string, config?: RequestConfig): 
         throw new Error(`Expected ${normalizedQid} to be an item, but received ${statementData.type}`);
     }
 
-    return new Item(statementData);
+    return rememberOriginal(new Item(statementData));
 }
