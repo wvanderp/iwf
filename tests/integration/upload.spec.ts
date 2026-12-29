@@ -12,6 +12,7 @@ import {
     requestItem,
     upload
 } from '../../src';
+import type { UploadOptions } from '../../src';
 
 import {
     exampleCommonsMediaSnak,
@@ -42,6 +43,38 @@ const testServer = 'https://test.wikidata.org';
 const testItem = 'Q231400';
 const userAgent = 'IWF Integration Test/1.0 (https://github.com/wvanderp/iwf)';
 
+/**
+ * Uploads an item and fails when there are conflicts.
+ *
+ * @param item The item to upload.
+ * @param options The upload options.
+ * @returns The item as it was saved.
+ * @example
+ *     const saved = await save(item, { auth, summary, server });
+ */
+async function save(item: Item, options: UploadOptions): Promise<Item> {
+    const result = await upload(item, options);
+    if (result.status === 'conflict') throw new Error('Someone else edited the test item. Run the test again.');
+    return result.item;
+}
+
+/**
+ * Fetches the test item and removes everything from it.
+ *
+ * @returns The empty item. It remembers what was on the server, so uploading it removes that.
+ * @example
+ *     const item = await requestEmptyItem();
+ */
+async function requestEmptyItem(): Promise<Item> {
+    const item = await requestItem(testItem, { server: testServer, userAgent });
+    item.labels = [];
+    item.descriptions = [];
+    item.aliases = [];
+    item.statements = [];
+    item.sitelinks = [];
+    return item;
+}
+
 describe('uploading to wikidata', () => {
     it(
         'should upload a item when requested',
@@ -60,10 +93,9 @@ describe('uploading to wikidata', () => {
             });
 
             // write a empty item
-            let item = Item.fromNothing();
-            item.id = testItem;
+            let item = await requestEmptyItem();
 
-            const uploadedItem = await upload(item, {
+            const uploadedItem = await save(item, {
                 summary: 'live test of IWF step 1 (https://github.com/wvanderp/iwf)',
                 auth,
                 server: testServer
@@ -75,6 +107,7 @@ describe('uploading to wikidata', () => {
             expect(uploadedItem.descriptions).toHaveLength(0);
 
             // fill the item with stuff
+            item = uploadedItem;
             item.labels.push(
                 Label.fromString('en', 'iwf integration test item'),
                 Label.fromString('nl', 'iwf integratie test item')
@@ -123,7 +156,7 @@ describe('uploading to wikidata', () => {
                 Statement.fromSnak(exampleWikibasePropertySnak)
             );
 
-            const uploadedItem2 = await upload(item, {
+            const uploadedItem2 = await save(item, {
                 summary: 'live test of IWF step 2 (https://github.com/wvanderp/iwf)',
                 auth,
                 server: testServer
@@ -136,8 +169,7 @@ describe('uploading to wikidata', () => {
             expect(uploadedItem2.aliases).toHaveLength(2);
 
             // leave the item cleanish
-            item = Item.fromNothing();
-            item.id = testItem;
+            item = await requestEmptyItem();
             item.labels.push(
                 Label.fromString('en', 'iwf integration test item')
             );
@@ -146,7 +178,7 @@ describe('uploading to wikidata', () => {
                 Description.fromString('en', 'this item was created by the iwf integration test')
             );
 
-            const uploadedItem3 = await upload(item, {
+            const uploadedItem3 = await save(item, {
                 summary: 'live test of IWF step 3 (https://github.com/wvanderp/iwf)',
                 auth,
                 server: testServer
@@ -169,21 +201,23 @@ describe('uploading to wikidata', () => {
                 password: process.env.WIKIDATA_PASSWORD,
                 userAgent
             });
-            const save = (item: Item, step: string) => upload(item, {
+            const saveStep = (item: Item, step: string) => save(item, {
                 summary: `live test of IWF edit: ${step} (https://github.com/wvanderp/iwf)`,
                 auth,
                 server: testServer
             });
             const fetchItem = () => requestItem(testItem, { server: testServer, userAgent });
 
-            const emptyItem = Item.fromNothing();
-            emptyItem.id = testItem;
-            emptyItem.labels.push(Label.fromString('en', 'iwf integration test item'));
-            emptyItem.descriptions.push(
-                Description.fromString('en', 'this item was created by the iwf integration test')
-            );
+            const clear = async (step: string) => {
+                const emptyItem = await requestEmptyItem();
+                emptyItem.labels.push(Label.fromString('en', 'iwf integration test item'));
+                emptyItem.descriptions.push(
+                    Description.fromString('en', 'this item was created by the iwf integration test')
+                );
+                return saveStep(emptyItem, step);
+            };
 
-            const filledItem = new Item(emptyItem.toJSON());
+            const filledItem = await clear('clear');
             filledItem.statements.push(
                 Statement.fromSnak(StringSnak.fromString('P11', 'edited')),
                 Statement.fromSnak(StringSnak.fromString('P11', 'moved')),
@@ -200,8 +234,7 @@ describe('uploading to wikidata', () => {
             );
 
             try {
-                await save(emptyItem, 'clear');
-                await save(filledItem, 'fill');
+                await saveStep(filledItem, 'fill');
 
                 const item = await fetchItem();
                 const [edited, moved, untouched] = item.statements;
@@ -212,7 +245,7 @@ describe('uploading to wikidata', () => {
                 item.sitelinks = item.sitelinks.filter((siteLink) => siteLink.site === 'enwiki');
                 item.sitelinks[0].title = 'Haarlem';
 
-                await save(item, 'edit');
+                await saveStep(item, 'edit');
                 const result = await fetchItem();
 
                 const statements = result.statements.map((statement) => ({
@@ -233,10 +266,10 @@ describe('uploading to wikidata', () => {
                 expect(result.sitelinks.map((siteLink) => siteLink.internalID)).toEqual(['enwiki:Haarlem']);
 
                 // uploading an unchanged item does not create a new revision
-                const unchanged = await save(result, 'no change');
+                const unchanged = await saveStep(result, 'no change');
                 expect(unchanged.lastrevid).toBe(result.lastrevid);
             } finally {
-                await save(emptyItem, 'clean up');
+                await clear('clean up');
             }
         },
         100000

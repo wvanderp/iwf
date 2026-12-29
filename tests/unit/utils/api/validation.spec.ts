@@ -2,7 +2,6 @@ import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 
 import { BearerTokenAuth, Item, Label, requestItem, upload, URLSnak, Statement } from '../../../../src';
-import { generateUploadData } from '../../../../src/utils/api/upload';
 
 describe('Wikidata validation at API boundaries', () => {
     let mock: MockAdapter;
@@ -42,7 +41,6 @@ describe('Wikidata validation at API boundaries', () => {
 
         try {
             await expect(upload(item, { summary: 'invalid edit', auth })).rejects.toThrow();
-            await expect(generateUploadData(item, 'https://www.wikidata.org')).rejects.toThrow();
             expect(mock.history.get).toHaveLength(0);
             expect(mock.history.post).toHaveLength(0);
             expect(authMock.history.get).toHaveLength(0);

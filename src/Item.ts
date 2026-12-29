@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { ItemInputSchema, ItemJSONSchema } from './schemas/wikidata';
+import { SavedItem, SavedItemSchema } from './schemas/savedItem';
 import {
     Statement as WikidataStatement,
     LabelAndDescription
@@ -12,6 +13,7 @@ import Label from './Label';
 import SiteLink from './SiteLink';
 import dateFormatter from './utils/dateFormatter';
 import normalizeOutput from './utils/normalizeOutput';
+import { getHistory, setHistory } from './utils/merge/history';
 import { arrayEqualWith } from './utils/arrayEqual';
 import groupInOrder from './utils/groupInOrder';
 import { Changes } from './utils/diff/Changes';
@@ -404,6 +406,47 @@ export default class Item {
                 (value) => value.site
             )
 
+        });
+    }
+
+    /**
+     * Saves the item so that editing can continue later, for example after a restart.
+     *
+     * Use this instead of `toJSON()` to store unfinished edits. An item from `requestItem()` or `upload()`
+     * remembers its original, which `upload()` needs to tell your changes from those of others. `toJSON()` has
+     * the Wikidata format, which has no place for the original or for the choices made for conflicts.
+     *
+     * @returns Plain JSON that can be stored anywhere. Restore it with `Item.fromSaved()`.
+     * @example
+     *     localStorage.setItem('Q42', JSON.stringify(item.toSaved()));
+     */
+    toSaved(): SavedItem {
+        const { original, choices } = getHistory(this);
+        return {
+            version: 1,
+            item: this.toJSON(),
+            // Copied, so that changing what was saved does not change this item
+            ...(original && { original: new Item(original).toJSON() }),
+            choices: choices.map((choice) => ({ ...choice }))
+        };
+    }
+
+    /**
+     * Restores an item that was saved with `toSaved()`.
+     *
+     * @param saved What `toSaved()` returned.
+     * @throws {Error} If it was not made by `toSaved()`, or fails the Wikidata schema validation.
+     * @returns The item, which remembers its original and the choices made for conflicts.
+     * @example
+     *     const item = Item.fromSaved(JSON.parse(localStorage.getItem('Q42')));
+     */
+    static fromSaved(saved: SavedItem): Item {
+        SavedItemSchema.parse(saved);
+        const { item, original, choices } = saved;
+
+        return setHistory(new Item(item), {
+            original: original && new Item(original).toJSON(),
+            choices: choices.map((choice) => ({ ...choice }))
         });
     }
 

@@ -36,7 +36,7 @@ describe('upload authentication providers', () => {
         botMock.onPost().replyOnce(200, { login: { result: 'Success' } })
             .onPost().reply(200, { success: 1, entity: { ...Item.fromNothing().toJSON(), id: 'Q42' } });
         try {
-            await expect(upload(Item.fromNothing(), { auth: bot, summary: 'Bot edit' })).resolves.toBeInstanceOf(Item);
+            await expect(upload(Item.fromNothing(), { auth: bot, summary: 'Bot edit' })).resolves.toMatchObject({ status: 'uploaded' });
             expect(botMock.history.post).toHaveLength(2);
             const body = new URLSearchParams(botMock.history.post[1].data as string);
             expect(body.get('token')).toBe('fake-csrf-token');
@@ -67,7 +67,7 @@ describe('upload authentication providers', () => {
         vi.unstubAllGlobals();
         publicMock.onGet().reply(200, csrf);
         publicMock.onPost().reply(200, { success: 1, entity: { ...Item.fromNothing().toJSON(), id: 'Q42' } });
-        await expect(upload(Item.fromNothing(), { auth: oauth, summary: 'OAuth edit' })).resolves.toBeInstanceOf(Item);
+        await expect(upload(Item.fromNothing(), { auth: oauth, summary: 'OAuth edit' })).resolves.toMatchObject({ status: 'uploaded' });
         const request = publicMock.history.post[1];
         expect(request.headers?.Authorization).toBe(`Bearer ${accessToken}`);
         expect(new URLSearchParams(request.data as string).get('token')).toBe('fake-csrf-token');
@@ -82,7 +82,7 @@ describe('upload authentication providers', () => {
         mock.onPost().reply(200, { success: 1, entity: item.toJSON() });
         await expect(upload(item, {
             auth, summary: 'Reviewed suggestions', baseRevisionId: 123, assert: 'user', maxLag: 5
-        })).resolves.toBeInstanceOf(Item);
+        })).resolves.toMatchObject({ status: 'uploaded' });
         const request = mock.history.post[0];
         const body = new URLSearchParams(request.data as string);
         expect(body.get('baserevid')).toBe('123');
