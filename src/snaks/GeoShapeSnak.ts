@@ -14,8 +14,7 @@ const dataType = 'geo-shape';
  * @class
  */
 export default class GeoShapeSnak extends Snak {
-    /** The Wikimedia Commons file name */
-    fileName: string | null;
+    private _fileName: string | null;
 
     datatype = dataType;
 
@@ -28,7 +27,24 @@ export default class GeoShapeSnak extends Snak {
     constructor(snak: WikidataGeoShapeSnak) {
         super(snak, GeoShapeSnakSchema);
 
-        this.fileName = snak.datavalue?.value ?? null;
+        this._fileName = snak.datavalue?.value ?? null;
+    }
+
+    /**
+     * The Wikimedia Commons file name.
+     *
+     * @returns The file name.
+     */
+    get fileName(): string | null {
+        return this._fileName;
+    }
+
+    /**
+     * @param value The new file name. Setting it makes this a value snak.
+     */
+    set fileName(value: string | null) {
+        this._fileName = value;
+        this.markAsValue(value);
     }
 
     /**

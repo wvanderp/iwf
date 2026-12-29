@@ -15,11 +15,9 @@ const dataType = 'monolingualtext';
  * @class
  */
 export default class MonolingualTextSnak extends Snak {
-    /** The value of the snak. */
-    text: string | undefined;
+    private _text: string | undefined;
 
-    /** The language of the value. */
-    language: string | undefined;
+    private _language: string | undefined;
 
     datatype = dataType;
 
@@ -32,8 +30,42 @@ export default class MonolingualTextSnak extends Snak {
     constructor(snak: WikidataMonolingualTextSnak) {
         super(snak, MonolingualTextSnakSchema);
 
-        this.language = snak.datavalue?.value.language;
-        this.text = snak.datavalue?.value.text;
+        this._language = snak.datavalue?.value.language;
+        this._text = snak.datavalue?.value.text;
+    }
+
+    /**
+     * The text.
+     *
+     * @returns The text.
+     */
+    get text(): string | undefined {
+        return this._text;
+    }
+
+    /**
+     * @param value The new text. Setting it makes this a value snak.
+     */
+    set text(value: string | undefined) {
+        this._text = value;
+        this.markAsValue(value);
+    }
+
+    /**
+     * The language of the text.
+     *
+     * @returns The language.
+     */
+    get language(): string | undefined {
+        return this._language;
+    }
+
+    /**
+     * @param value The new language. Setting it makes this a value snak.
+     */
+    set language(value: string | undefined) {
+        this._language = value;
+        this.markAsValue(value);
     }
 
     /**

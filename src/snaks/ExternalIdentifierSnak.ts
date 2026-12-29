@@ -15,7 +15,7 @@ const dataType = 'external-id';
  * @class
  */
 export default class ExternalIdentifierSnak extends Snak {
-    id: string | null;
+    private _id: string | null;
 
     datatype = dataType;
 
@@ -28,7 +28,24 @@ export default class ExternalIdentifierSnak extends Snak {
     constructor(snak: WikidataExternalIdentifierSnak) {
         super(snak, ExternalIdentifierSnakSchema);
 
-        this.id = snak.datavalue?.value ?? null;
+        this._id = snak.datavalue?.value ?? null;
+    }
+
+    /**
+     * The external identifier.
+     *
+     * @returns The id.
+     */
+    get id(): string | null {
+        return this._id;
+    }
+
+    /**
+     * @param value The new id. Setting it makes this a value snak.
+     */
+    set id(value: string | null) {
+        this._id = value;
+        this.markAsValue(value);
     }
 
     /**

@@ -14,7 +14,7 @@ const dataType = 'musical-notation';
  * @class
  */
 export default class MusicalNotationSnak extends Snak {
-    value: string | undefined;
+    private _value: string | undefined;
 
     datatype = dataType;
 
@@ -27,7 +27,24 @@ export default class MusicalNotationSnak extends Snak {
     constructor(snak: WikidataMusicalNotationSnak) {
         super(snak, MusicalNotationSnakSchema);
 
-        this.value = snak.datavalue?.value;
+        this._value = snak.datavalue?.value;
+    }
+
+    /**
+     * The musical notation.
+     *
+     * @returns The value.
+     */
+    get value(): string | undefined {
+        return this._value;
+    }
+
+    /**
+     * @param value The new value. Setting it makes this a value snak.
+     */
+    set value(value: string | undefined) {
+        this._value = value;
+        this.markAsValue(value);
     }
 
     /**

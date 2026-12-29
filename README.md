@@ -330,7 +330,8 @@ API error messages are fixed and do not include the API's raw `info` or response
 - **Items built by hand** or copied with `new Item(item.toJSON())` can give conflicts. Edit the item from `requestItem()` instead, and store edits with `toSaved()`.
 - **`baseRevisionId`** is no longer needed to protect the edits of others. It still rejects every newer revision.
 - **`diff()`** reports an edited statement or sitelink title as one `update`, and a renamed alias as `add` and `remove`.
-- **Setting a value on a "no value" or "unknown value" snak** through `id`, `numericID`, `lexemeId`, `formId`, `senseId` or `amount` now also makes it a value.
+- **Setting any part of the value of a "no value" or "unknown value" snak**, such as `value`, `time` or `amount`, now makes it a value. You no longer need to set `snaktype` yourself. If the value is not complete, the upload is rejected.
+- **The value fields of snaks**, such as `StringSnak.value`, are now getters and setters, so `{ ...snak }` does not copy them. Use `snak.toJSON()`.
 
 ## Documentation
 

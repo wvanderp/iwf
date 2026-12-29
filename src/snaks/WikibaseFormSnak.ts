@@ -63,10 +63,11 @@ export default class WikibaseFormSnak extends Snak {
      * The form ID will take the form L{number}-F{number}.
      *
      * @alias id
-     * @returns The value of the snak.
+     * @returns The value of the snak. Undefined if there is no value, or if one of its parts is missing.
      */
     public get id(): string | undefined {
-        return this.hasValue ? `L${this._lexemeId}-F${this._formId}` : undefined;
+        if (!this.hasValue || this._lexemeId === undefined || this._formId === undefined) return undefined;
+        return `L${this._lexemeId}-F${this._formId}`;
     }
 
     /**
@@ -90,19 +91,7 @@ export default class WikibaseFormSnak extends Snak {
 
         this._lexemeId = lexemeId;
         this._formId = formId;
-        this.markValueWhenComplete();
-    }
-
-    /**
-     * Marks the snak as having a value once both parts of the ID are known.
-     *
-     * @example
-     *     this.markValueWhenComplete();
-     */
-    private markValueWhenComplete(): void {
-        if (this._lexemeId !== undefined && this._formId !== undefined) {
-            this.snaktype = 'value';
-        }
+        this.markAsValue(value);
     }
 
     /**
@@ -123,7 +112,7 @@ export default class WikibaseFormSnak extends Snak {
         }
 
         this._lexemeId = value;
-        this.markValueWhenComplete();
+        this.markAsValue(value);
     }
 
     /**
@@ -144,10 +133,25 @@ export default class WikibaseFormSnak extends Snak {
         }
 
         this._formId = value;
-        this.markValueWhenComplete();
+        this.markAsValue(value);
     }
 
     /**
+     * Gets the ID for the JSON.
+     *
+     * @throws {Error} If only one part of the ID is set.
+     * @returns The ID.
+     * @example
+     *     const id = this.getCompleteId();
+     */
+    private getCompleteId(): string {
+        const { id } = this;
+        if (id === undefined) throw new Error('The form ID is not complete. Set both lexemeId and formId.');
+        return id;
+    }
+
+    /**
+     * @throws {Error} If only one part of the ID is set.
      * @returns The snak as JSON.
      * @example
      *      const json = WikibaseFormSnak.toJSON();
@@ -160,7 +164,7 @@ export default class WikibaseFormSnak extends Snak {
             datavalue: this.hasValue ? {
                 value: {
                     'entity-type': 'form' as const,
-                    id: `L${this._lexemeId}-F${this._formId}`
+                    id: this.getCompleteId()
                 },
                 type: 'wikibase-entityid' as const
             } : undefined,

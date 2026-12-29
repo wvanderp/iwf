@@ -13,7 +13,7 @@ import normalizeOutput from '../utils/normalizeOutput';
  * @class
  */
 export default class URLSnak extends Snak {
-    url: string | undefined;
+    private _url: string | undefined;
 
     datatype = 'url';
 
@@ -26,7 +26,24 @@ export default class URLSnak extends Snak {
     constructor(snak: WikidataURLSnak) {
         super(snak, URLSnakSchema);
 
-        this.url = snak.datavalue?.value;
+        this._url = snak.datavalue?.value;
+    }
+
+    /**
+     * The URL.
+     *
+     * @returns The url.
+     */
+    get url(): string | undefined {
+        return this._url;
+    }
+
+    /**
+     * @param value The new url. Setting it makes this a value snak.
+     */
+    set url(value: string | undefined) {
+        this._url = value;
+        this.markAsValue(value);
     }
 
     /**

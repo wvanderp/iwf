@@ -13,7 +13,7 @@ import normalizeOutput from '../utils/normalizeOutput';
  * @class
  */
 export default class StringSnak extends Snak {
-    value: string | undefined;
+    private _value: string | undefined;
 
     datatype = 'string';
 
@@ -26,7 +26,24 @@ export default class StringSnak extends Snak {
     constructor(snak: WikidataStringSnak) {
         super(snak, StringSnakSchema);
 
-        this.value = snak.datavalue?.value;
+        this._value = snak.datavalue?.value;
+    }
+
+    /**
+     * The text.
+     *
+     * @returns The value.
+     */
+    get value(): string | undefined {
+        return this._value;
+    }
+
+    /**
+     * @param value The new value. Setting it makes this a value snak.
+     */
+    set value(value: string | undefined) {
+        this._value = value;
+        this.markAsValue(value);
     }
 
     /**

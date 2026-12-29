@@ -15,8 +15,7 @@ const dataType = 'commonsMedia';
  * @class
  */
 export default class CommonsMediaSnak extends Snak {
-    /** The file name as used in the Wiki Commons URL */
-    fileName: string | null;
+    private _fileName: string | null;
 
     datatype = dataType;
 
@@ -29,7 +28,24 @@ export default class CommonsMediaSnak extends Snak {
     constructor(snak: WikidataCommonsMediaSnak) {
         super(snak, CommonsMediaSnakSchema);
 
-        this.fileName = snak.datavalue?.value ?? null;
+        this._fileName = snak.datavalue?.value ?? null;
+    }
+
+    /**
+     * The file name as used in the Wiki Commons URL.
+     *
+     * @returns The file name.
+     */
+    get fileName(): string | null {
+        return this._fileName;
+    }
+
+    /**
+     * @param value The new file name. Setting it makes this a value snak.
+     */
+    set fileName(value: string | null) {
+        this._fileName = value;
+        this.markAsValue(value);
     }
 
     /**

@@ -14,8 +14,7 @@ const dataType = 'math';
  * @class
  */
 export default class MathSnak extends Snak {
-    /** A math expression */
-    value: string | undefined;
+    private _value: string | undefined;
 
     datatype = dataType;
 
@@ -28,7 +27,24 @@ export default class MathSnak extends Snak {
     constructor(snak: WikidataMathSnak) {
         super(snak, MathSnakSchema);
 
-        this.value = snak.datavalue?.value;
+        this._value = snak.datavalue?.value;
+    }
+
+    /**
+     * The math expression.
+     *
+     * @returns The value.
+     */
+    get value(): string | undefined {
+        return this._value;
+    }
+
+    /**
+     * @param value The new value. Setting it makes this a value snak.
+     */
+    set value(value: string | undefined) {
+        this._value = value;
+        this.markAsValue(value);
     }
 
     /**

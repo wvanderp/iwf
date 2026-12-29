@@ -12,7 +12,7 @@ import normalizeOutput from '../utils/normalizeOutput';
  * @class
  */
 export default class TabularDataSnak extends Snak {
-    value: string | undefined;
+    private _value: string | undefined;
 
     datatype = 'tabular-data';
 
@@ -25,7 +25,24 @@ export default class TabularDataSnak extends Snak {
     constructor(snak: WikidataTabularDataSnak) {
         super(snak, TabularDataSnakSchema);
 
-        this.value = snak.datavalue?.value;
+        this._value = snak.datavalue?.value;
+    }
+
+    /**
+     * The Wikimedia Commons page name of the table.
+     *
+     * @returns The value.
+     */
+    get value(): string | undefined {
+        return this._value;
+    }
+
+    /**
+     * @param value The new value. Setting it makes this a value snak.
+     */
+    set value(value: string | undefined) {
+        this._value = value;
+        this.markAsValue(value);
     }
 
     /**
