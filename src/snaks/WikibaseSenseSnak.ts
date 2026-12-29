@@ -57,6 +57,19 @@ export default class WikibaseSenseSnak extends Snak {
 
         this._lexemeId = Number.parseInt(value.split('-')[0].slice(1), 10);
         this._senseId = Number.parseInt(value.split('-')[1].slice(1), 10);
+        this.markValueWhenComplete();
+    }
+
+    /**
+     * Marks the snak as having a value once both parts of the ID are known.
+     *
+     * @example
+     *     this.markValueWhenComplete();
+     */
+    private markValueWhenComplete(): void {
+        if (this._lexemeId !== undefined && this._senseId !== undefined) {
+            this.snaktype = 'value';
+        }
     }
 
     /**
@@ -77,6 +90,7 @@ export default class WikibaseSenseSnak extends Snak {
         }
 
         this._lexemeId = value;
+        this.markValueWhenComplete();
     }
 
     /**
@@ -97,6 +111,7 @@ export default class WikibaseSenseSnak extends Snak {
         }
 
         this._senseId = value;
+        this.markValueWhenComplete();
     }
 
     /**

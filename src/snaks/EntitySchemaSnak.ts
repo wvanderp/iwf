@@ -49,13 +49,7 @@ export default class EntitySchemaSnak extends Snak {
      * @param value The value of the snak.
      */
     set id(value: string | undefined) {
-        if (value === undefined) {
-            this._numericID = undefined;
-            this.snaktype = 'novalue';
-            return;
-        }
-
-        this._numericID = Number.parseInt(value.slice(1), 10);
+        this.numericID = value === undefined ? undefined : Number.parseInt(value.slice(1), 10);
     }
 
     /**
@@ -72,6 +66,7 @@ export default class EntitySchemaSnak extends Snak {
      */
     set numericID(value: number | undefined) {
         this._numericID = value;
+        this.snaktype = value === undefined ? 'novalue' : 'value';
     }
 
     /**

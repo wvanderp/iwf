@@ -328,21 +328,8 @@ describe('Quantity Snak', () => {
     });
 
     describe('quantity serialization branches', () => {
-        it('should omit bounds when they are zero', () => {
-            const quantity = QuantitySnak.fromNumbers('P1215', 1, 0, 0, 'Q42');
-
-            expect(quantity.toJSON()).toStrictEqual({
-                snaktype: 'value',
-                property: 'P1215',
-                datavalue: {
-                    value: {
-                        amount: '+1',
-                        unit: 'http://www.wikidata.org/entity/Q42'
-                    },
-                    type: 'quantity'
-                },
-                datatype: 'quantity'
-            });
+        it('should reject an upper bound of zero for a positive amount', () => {
+            expect(() => QuantitySnak.fromNumbers('P1215', 1, 0, 0, 'Q42')).toThrow('upperBound is smaller than amount');
         });
 
         it('should reject a payload with a missing amount', () => {

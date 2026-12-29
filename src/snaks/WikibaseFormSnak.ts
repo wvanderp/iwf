@@ -90,6 +90,19 @@ export default class WikibaseFormSnak extends Snak {
 
         this._lexemeId = lexemeId;
         this._formId = formId;
+        this.markValueWhenComplete();
+    }
+
+    /**
+     * Marks the snak as having a value once both parts of the ID are known.
+     *
+     * @example
+     *     this.markValueWhenComplete();
+     */
+    private markValueWhenComplete(): void {
+        if (this._lexemeId !== undefined && this._formId !== undefined) {
+            this.snaktype = 'value';
+        }
     }
 
     /**
@@ -110,6 +123,7 @@ export default class WikibaseFormSnak extends Snak {
         }
 
         this._lexemeId = value;
+        this.markValueWhenComplete();
     }
 
     /**
@@ -130,6 +144,7 @@ export default class WikibaseFormSnak extends Snak {
         }
 
         this._formId = value;
+        this.markValueWhenComplete();
     }
 
     /**

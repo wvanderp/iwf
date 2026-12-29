@@ -121,6 +121,7 @@ export default class QuantitySnak extends Snak {
         }
 
         this._amount = formatNumberFromNumber(number);
+        this.snaktype = 'value';
     }
 
     /**
@@ -230,8 +231,8 @@ export default class QuantitySnak extends Snak {
                 value: {
                     amount: quantity.toString(),
                     unit: unit ? `http://www.wikidata.org/entity/${unit}` : '1',
-                    upperBound: upperBound ? upperBound.toString() : undefined,
-                    lowerBound: lowerBound ? lowerBound.toString() : undefined
+                    upperBound: upperBound?.toString(),
+                    lowerBound: lowerBound?.toString()
                 },
                 type: 'quantity'
             },
