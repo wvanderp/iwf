@@ -133,6 +133,36 @@ describe.each(providers)('%s upload errors', (provider) => {
     });
 
     it.each([
+        ['maxlag', '7', 7],
+        ['ratelimited', '15', 15],
+        ['maxlag', 9, 9],
+        ['ratelimited', undefined, undefined]
+    ] as const)('for %s passes Retry-After %j', async (code, headerValue, expectedRetryAfter) => {
+        const { auth, mock } = await authenticate(provider);
+        const headers: Record<string, string | number> | undefined = headerValue === undefined
+            ? undefined
+            : { 'retry-after': headerValue };
+        mock.onPost().reply(200, { error: { code, info: 'lagged' } }, headers);
+        const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
+        const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
+        expect(error).toBeInstanceOf(RateLimitedError);
+        expect((error as RateLimitedError).retryAfter).toBe(expectedRetryAfter);
+        expect(error).toMatchObject({ details: { apiCode: code } });
+    });
+
+    it('parses an HTTP-date Retry-After header for maxlag', async () => {
+        const { auth, mock } = await authenticate(provider);
+        const retryAt = new Date(Date.now() + 10_000).toUTCString();
+        mock.onPost().reply(200, { error: { code: 'maxlag', info: 'lagged' } }, { 'Retry-After': retryAt });
+        const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
+        const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
+        expect(error).toBeInstanceOf(RateLimitedError);
+        const { retryAfter } = error as RateLimitedError;
+        expect(retryAfter).toBeGreaterThanOrEqual(8);
+        expect(retryAfter).toBeLessThanOrEqual(11);
+    });
+
+    it.each([
         undefined, null, '', 'invalid response', [], {},
         { success: 0 }, { success: 1 }, { success: 1, entity: null },
         { success: 1, entity: [] }, { success: 1, entity: secret },
