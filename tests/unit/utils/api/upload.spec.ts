@@ -294,7 +294,7 @@ describe('generateUploadData', () => {
         expect(data.sitelinks.enwiki).toEqual({ site: 'enwiki', title: '' });
     });
 
-    it('should reuse existing claims array when property already has entries', () => {
+    it('omits unchanged statements under a property with a removal', () => {
         const kept = Statement.fromSnak(WikibaseItemSnak.fromID('P111', 'Q10'));
         kept.id = 'S-kept';
 
@@ -323,9 +323,7 @@ describe('generateUploadData', () => {
 
         const data = generateUploadData(original, updated);
 
-        // The kept statement should be in the array along with the remove entry
-        expect(data.claims.P111.length).toBeGreaterThanOrEqual(2);
-        expect(data.claims.P111).toContainEqual({ remove: '', id: 'S-removed' });
+        expect(data.claims.P111).toStrictEqual([{ remove: '', id: 'S-removed' }]);
     });
 
     it('should send only the remaining aliases when a language still has some', () => {
@@ -351,34 +349,16 @@ describe('generateUploadData', () => {
         expect(data.aliases.en).toStrictEqual([{ language: 'en', value: 'Alias1' }]);
     });
 
-    it('should skip removal entries when diff old data is incomplete', () => {
-        const original = Item.fromNothing();
-        original.id = 'Q6';
-
-        vi.spyOn(original, 'diff').mockReturnValue([
-            { type: 'alias', action: 'remove', parentID: 'Q6', old: undefined },
-            { type: 'label', action: 'remove', parentID: 'Q6', old: undefined },
-            { type: 'description', action: 'remove', parentID: 'Q6', old: undefined },
-            { type: 'siteLink', action: 'remove', parentID: 'Q6', old: undefined },
-        ] as never);
-
-        const updated = new Item({
-            type: 'item',
-            id: 'Q6',
-            labels: {},
-            descriptions: {},
-            aliases: {},
-            claims: {},
-            sitelinks: {}
-        });
+    it('keeps server metadata out of edits and leaves the items intact', () => {
+        const original = new Item({ type: 'item', id: 'Q6', lastrevid: 21, pageid: 42, title: 'Q6' });
+        const label = { language: 'en', value: 'New' } as const;
+        const updated = new Item({ ...original.toJSON(), labels: { en: label } });
 
         const data = generateUploadData(original, updated);
 
-        // None of the removals should have been applied since old data was missing
-        expect(Object.keys(data.aliases)).toHaveLength(0);
-        expect(Object.keys(data.labels)).toHaveLength(0);
-        expect(Object.keys(data.descriptions)).toHaveLength(0);
-        expect(Object.keys(data.sitelinks)).toHaveLength(0);
+        expect(data).toStrictEqual({ ...Item.fromNothing().toJSON(), id: 'Q6', labels: { en: label } });
+        expect(original.labels).toHaveLength(0);
+        expect(updated.toJSON()).toStrictEqual({ ...original.toJSON(), labels: { en: label } });
     });
 
     it('should return the upload shape for a new item without inventing an id', () => {

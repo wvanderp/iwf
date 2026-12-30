@@ -85,8 +85,11 @@ describe('editing several aliases in one language', () => {
         expect(payload.aliases).toStrictEqual({ en: [a], nl: [{ language: 'nl', value: 'a', remove: '' }] });
     });
 
-    it('reports a repeated alias once', () => {
+    it('reports and removes a repeated alias once', async () => {
         expect(summarizeDiff(createItem('a', 'a'), createItem('b', 'b')))
             .toStrictEqual([['add', undefined, b], ['remove', a, undefined]]);
+
+        const payload = await uploadPayload(createItem('a', 'a'), createItem());
+        expect(payload.aliases).toStrictEqual({ en: [{ ...a, remove: '' }] });
     });
 });

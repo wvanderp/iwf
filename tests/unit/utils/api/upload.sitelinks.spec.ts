@@ -22,8 +22,7 @@ describe('editing sitelinks', () => {
         }]);
         const payload = await uploadPayload(original, edited);
         expect(payload.sitelinks).toStrictEqual({
-            enwiki: { site: 'enwiki', title: 'New title', badges: ['Q17437796'] },
-            nlwiki: { site: 'nlwiki', title: 'Titel', badges: [] }
+            enwiki: { site: 'enwiki', title: 'New title', badges: ['Q17437796'] }
         });
     });
 
@@ -49,7 +48,6 @@ describe('editing sitelinks', () => {
         const payload = await uploadPayload(original, edited);
 
         expect(payload.sitelinks).toStrictEqual({
-            enwiki: { site: 'enwiki', title: 'Old title', badges: ['Q17437796'] },
             nlwiki: { site: 'nlwiki', title: '' }
         });
     });
