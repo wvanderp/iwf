@@ -429,7 +429,14 @@ async function uploadExistingItem(
 ): Promise<UploadResult> {
     const { baseRevisionId, force } = options;
     const { server, userAgent } = session;
-    const latest = findNewest(item, await requestItem(item.id, { server, userAgent }));
+    const current = await requestItem(item.id, { server, userAgent });
+    if (current.id !== item.id) {
+        throw new APIError(
+            `${item.id} now redirects to ${current.id}, so nothing was uploaded. Edit ${current.id} instead.`,
+            'unresolved-redirect'
+        );
+    }
+    const latest = findNewest(item, current);
 
     if (baseRevisionId !== undefined && latest.lastrevid !== baseRevisionId) {
         throw new APIError('The item changed since the reviewed revision. Fetch and review it again.', 'editconflict');
@@ -492,6 +499,8 @@ async function uploadExistingItem(
  * origin is missing
  * @throws {APIError} With the `apiCode` `editconflict` if the item is not at `baseRevisionId`, or if others keep
  * editing it at the same moment
+ * @throws {APIError} With the `apiCode` `unresolved-redirect` if someone merged the item into another one, which it
+ * now redirects to. Nothing is uploaded, also not with `force`.
  * @throws {NetworkError} If there is no response, for example because a browser blocked the request, or if the server has
  * a problem (HTTP 5xx). Without a response, the edit may have been saved.
  * @throws {IWFError} The base class of all errors that are caused by the server, the connection or the login

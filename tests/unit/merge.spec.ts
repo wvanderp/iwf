@@ -1,5 +1,5 @@
 import {
-    Alias, checkForConflicts, Description, Item, Label, Reference, SiteLink, Statement, StringSnak, upload,
+    Alias, APIError, checkForConflicts, Description, Item, Label, Reference, SiteLink, Statement, StringSnak, upload,
     WikibaseItemSnak
 } from '../../src';
 import type { MergeConflict, SavedItem, UploadOptions } from '../../src';
@@ -743,6 +743,26 @@ describe('continuing after an upload', () => {
 });
 
 describe('different items', () => {
+    it.each([{}, { force: true }, { baseRevisionId: 100 }])(
+        'does not upload an item that was merged into another item, with %j',
+        async (conflictOptions) => {
+            const item = await wikidata.request();
+            item.labels[0].value = 'Mine';
+            const target = createItem();
+            target.id = 'Q1';
+            target.lastrevid = 100;
+            wikidata.serve(target);
+
+            const error: unknown = await upload(item, { ...options, ...conflictOptions })
+                .catch((error_: unknown) => error_);
+
+            expect(error).toBeInstanceOf(APIError);
+            expect(error).toMatchObject({ apiCode: 'unresolved-redirect' });
+            expect(String(error)).toContain('Q42 now redirects to Q1');
+            expect(wikidata.uploads).toHaveLength(0);
+        }
+    );
+
     it.each([
         ['the latest item is another one', () => {
             const other = createItem();

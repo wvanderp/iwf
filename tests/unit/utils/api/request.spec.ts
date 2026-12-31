@@ -99,6 +99,15 @@ describe('requestItem functions', () => {
         );
     });
 
+    it('should return the target when the item redirects to another item', async () => {
+        mockedAxios.get.mockResolvedValue(contents);
+
+        const data = await requestItem('Q59431323', { userAgent: 'CustomApp/1.0' });
+
+        expect(data.id).toBe(QID);
+        expect(data.toJSON()).toStrictEqual(wikidataJSON);
+    });
+
     it('should reject a property response instead of treating it as an item', async () => {
         mockedAxios.get.mockResolvedValue({
             data: {
