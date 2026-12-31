@@ -327,6 +327,35 @@ describe('Quantity Snak', () => {
         expect(snak.unit).toEqual('http://www.wikidata.org/entity/Q42');
     });
 
+    describe('fromNumbers on another Wikibase', () => {
+        // The addresses that these sites return as `wikibase-conceptbaseuri`
+        for (const conceptBaseUri of ['http://test.wikidata.org/entity/', 'https://commons.wikimedia.org/entity/']) {
+            it(`should create a unit with ${conceptBaseUri}`, () => {
+                const snak = QuantitySnak.fromNumbers('P1215', 1, null, null, 'Q42', conceptBaseUri);
+
+                expect(snak.toJSON()).toStrictEqual({
+                    snaktype: 'value',
+                    property: 'P1215',
+                    datavalue: { value: { amount: '+1', unit: `${conceptBaseUri}Q42` }, type: 'quantity' },
+                    datatype: 'quantity'
+                });
+            });
+        }
+
+        it('should keep a quantity without a unit unitless', () => {
+            const snak = QuantitySnak.fromNumbers('P1215', 1, null, null, undefined, 'http://test.wikidata.org/entity/');
+
+            expect(snak.unit).toBe('1');
+        });
+
+        for (const conceptBaseUri of ['', 'test.wikidata.org/entity/', 'https://test.wikidata.org', 'http://test.wikidata.org/entity']) {
+            it(`should reject '${conceptBaseUri}' as the start of a unit`, () => {
+                expect(() => QuantitySnak.fromNumbers('P1215', 1, null, null, 'Q42', conceptBaseUri))
+                    .toThrow('conceptBaseUri');
+            });
+        }
+    });
+
     describe('quantity serialization branches', () => {
         it('should reject an upper bound of zero for a positive amount', () => {
             expect(() => QuantitySnak.fromNumbers('P1215', 1, 0, 0, 'Q42')).toThrow('upperBound is smaller than amount');
