@@ -1,29 +1,13 @@
 import { ReferenceSchema } from '@wvanderp/wikibase-datamodel-types/zod';
 
-import { Reference as WikidataReference, ReferenceSnaks as wikidataReferenceSnaks, Snaks } from './types/wikidata';
+import { Reference as WikidataReference } from './types/wikidata';
 import Snak from './Snak';
 import arrayEqual, { arrayEqualWith } from './utils/arrayEqual';
+import groupBy from './utils/groupBy';
 import groupInOrder from './utils/groupInOrder';
 import normalizeOutput from './utils/normalizeOutput';
 import snakGenerator from './utils/snakGenerator';
 import sha256 from './utils/hash';
-
-/**
- * Reduces an array of snaks into an object grouped by PropertyID.
- *
- * @private
- * @param {Record<string, Snaks[]>} accumulator The accumulator object.
- * @param {Snaks} value The Snak.
- * @returns {Record<string, Snaks[]>} An object with groups of snaks by ID.
- */
-function groupByPropertyReducer(accumulator: Record<string, Snaks[]>, value: Snaks): Record<string, Snaks[]> {
-    if (!(value.property in accumulator)) {
-        accumulator[value.property] = [];
-    }
-
-    accumulator[value.property].push(value);
-    return accumulator;
-}
 
 /**
  * A class for References.
@@ -77,12 +61,7 @@ export default class Reference {
     toJSON(): WikidataReference {
         return normalizeOutput({
             hash: this.hash,
-            snaks: this.snaks
-                .map((snak) => snak.toJSON())
-                .reduce<wikidataReferenceSnaks>(
-                    (accumulator, value) => groupByPropertyReducer(accumulator, value),
-                    {}
-                ),
+            snaks: groupBy(this.snaks.map((snak) => snak.toJSON()), (snak) => snak.property),
             'snaks-order': this.snaksOrder && [...this.snaksOrder]
         });
     }
@@ -94,12 +73,12 @@ export default class Reference {
      * @returns True if the References are equal.
      * @example
      *     const reference = Reference.fromSnaks([
-     *        new Snak('P123', 'Q42'),
-     *        new Snak('P456', 'Q43')
+     *        WikibaseItemSnak.fromID('P123', 'Q42'),
+     *        WikibaseItemSnak.fromID('P456', 'Q43')
      *    ]);
      *
      *   const reference2 = Reference.fromSnaks([
-     *       new Snak('P123', 'Q42')
+     *       WikibaseItemSnak.fromID('P123', 'Q42')
      *   ]);
      *
      *   reference.equals(reference2); // false
@@ -122,18 +101,13 @@ export default class Reference {
      * @returns The Reference object.
      * @example
      *    const reference = Reference.fromSnaks([
-     *       new Snak('P123', 'Q42'),
-     *       new Snak('P456', 'Q43')
+     *       WikibaseItemSnak.fromID('P123', 'Q42'),
+     *       WikibaseItemSnak.fromID('P456', 'Q43')
      *    ]);
      */
     static fromSnaks(snaks: Snak[]): Reference {
         return new Reference({
-            snaks: snaks
-                .map((snak) => snak.toJSON())
-                .reduce<wikidataReferenceSnaks>(
-                    (accumulator, value) => groupByPropertyReducer(accumulator, value),
-                    {}
-                )
+            snaks: groupBy(snaks.map((snak) => snak.toJSON()), (snak) => snak.property)
         });
     }
 }

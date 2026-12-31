@@ -39,6 +39,10 @@ describe.each([
     it.each(['', '  '])('requires a user agent: "%s"', (agent) => {
         expect(() => create(agent)).toThrow('userAgent');
     });
+
+    it('returns the configured user agent', () => {
+        expect(create(userAgent).getUserAgent()).toBe(userAgent);
+    });
 });
 
 describe('BotPasswordAuth errors', () => {
@@ -94,6 +98,28 @@ describe('BotPasswordAuth errors', () => {
 
         expect(error).toBeInstanceOf(RateLimitedError);
         expect(error).toHaveProperty('retryAfter', 30);
+    });
+});
+
+describe('OAuthAuth user agent', () => {
+    it('identifies the application in every request', async () => {
+        vi.stubGlobal('window', globalThis);
+        vi.stubGlobal('location', { href: 'https://app.example/callback?code=code&state=state' });
+        vi.stubGlobal('sessionStorage', { getItem: () => 'state', removeItem: vi.fn() });
+        const http = new MockAdapter(axios);
+        http.onPost(tokenURL).reply(200, { ...tokens, expires_in: 0 });
+        http.onGet().reply(200, { query: { tokens: { csrftoken: 'token' } } });
+        const auth = new OAuthAuth({ clientId: 'client', redirectUri: 'https://app.example/callback', userAgent });
+
+        await auth.handleCallback();
+        await auth.getCsrfToken(site);
+
+        // The login, the refresh of the expired token and the CSRF token
+        const requests = [...http.history.post, ...http.history.get];
+        expect(requests.map(({ headers }) => headers?.['User-Agent'] as unknown)).toEqual([userAgent, userAgent, userAgent]);
+        expect(auth.getAxiosInstance().defaults.headers['User-Agent']).toBe(userAgent);
+        http.restore();
+        vi.unstubAllGlobals();
     });
 });
 

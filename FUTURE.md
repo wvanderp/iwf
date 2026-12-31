@@ -6,4 +6,4 @@
 
 ## Things that could be added
 
-- [ ] most of the input validation missing and assumes that the developer knows what they are doing. We could use some trust but verify.
+- [ ] an option for `upload()` to wait and retry when the server is busy ([ADR 0012](adr/0012-retry-only-when-asked.md))

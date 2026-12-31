@@ -28,6 +28,8 @@ Wikidata is a free knowledge base that anyone can edit, serving as a central sto
 pnpm add iwf
 ```
 
+## Getting started
+
 You can easily request an item from Wikidata and list all the labels. For example, Q42 represents Douglas Adams in Wikidata.
 The `userAgent` is required, because Wikimedia asks every application to identify itself:
 
@@ -374,10 +376,10 @@ You are already helping by using this library, but if you want to do more, there
 - If you have an idea for a new feature, please create an issue here on GitHub.
 - If you want to help with the development, you can fork this repository and create a pull request.
 
+Type checking uses TypeScript 7 through the `typescript7` package alias. TypeScript 6 remains installed for ESLint and TypeDoc, which require its compiler API.
+
 There is a [FUTURE.md](FUTURE.md) file that contains ideas for future development. If you want to help, you can look there for ideas.
 
 ## License
 
 [MIT](LICENSE)
-
-Type checking uses TypeScript 7 through the typescript7 package alias. TypeScript 6 remains installed for ESLint and TypeDoc, which require its compiler API.

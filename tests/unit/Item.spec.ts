@@ -324,6 +324,12 @@ describe('removeStatements', () => {
         expect(item.statements[0].equals(statement2)).toBe(true);
     });
 
+    it('should remove every statement when given the statements of the item itself', () => {
+        item.removeStatements(item.statements);
+
+        expect(item.statements).toEqual([]);
+    });
+
     it('should not remove a array of statements if they are not present', () => {
         item.removeStatements([
             Statement.fromSnak(URLSnak.fromURL('P232', 'https://www.google.com/')),

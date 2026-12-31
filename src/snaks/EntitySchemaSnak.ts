@@ -10,7 +10,7 @@ const dataType = 'entity-schema';
 /**
  * Class for the EntitySchemaSnak.
  *
- * Most used property of this type ...
+ * Most used property of this type is P12861 (EntitySchema for this class).
  *
  * @class
  */
@@ -112,7 +112,7 @@ export default class EntitySchemaSnak extends Snak {
      * @param id The entity schema ID.
      * @returns A snak with the given properties.
      * @example
-     *   const snak = EntitySchemaSnak.fromID('P698', 'E12345678');
+     *   const snak = EntitySchemaSnak.fromID('P12861', 'E10');
      */
     static fromID(property: PString, id: EString): EntitySchemaSnak {
         return new EntitySchemaSnak({

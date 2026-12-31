@@ -1,15 +1,17 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosInstance, AxiosResponse } from 'axios';
 
-import { mapAxiosError } from '../utils/api/callServer';
+import apiURL from '../utils/api/apiUrl';
+import { APIErrorResponse, mapAxiosError } from '../utils/api/callServer';
 import requireUserAgent from '../utils/requireUserAgent';
 
 import { AuthProvider, BearerTokenConfig } from './types';
-import { APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, findErrorCode, mapAPIError } from './errors';
+import {
+    APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, findErrorCode, mapAPIError
+} from './errors';
 import { retryAfterFromHeaders } from './utilities';
 
-interface TokenResponse {
+interface TokenResponse extends APIErrorResponse {
     query?: { tokens?: { csrftoken?: string } };
-    error?: { code?: string; messages?: { name: string }[] };
 }
 
 /**
@@ -55,8 +57,8 @@ export default class BearerTokenAuth implements AuthProvider {
             requestConfig.headers.Authorization = `Bearer ${await this.getValidAccessToken()}`;
             return requestConfig;
         });
-        this.axiosInstance.interceptors.response.use((response) => {
-            const data = response.data as TokenResponse | undefined;
+        this.axiosInstance.interceptors.response.use((response: AxiosResponse<TokenResponse | undefined>) => {
+            const { data } = response;
             if (data?.error) {
                 // Preserve diagnostic codes, but never API text/details or echoed credentials.
                 const code = typeof data.error.code === 'string' && !data.error.code.includes(this.#accessToken)
@@ -145,7 +147,7 @@ export default class BearerTokenAuth implements AuthProvider {
         const cached = this.csrfTokenCache.get(origin);
         if (cached) return cached;
 
-        const response = await this.axiosInstance.get<TokenResponse>(`${origin}/w/api.php`, {
+        const response = await this.axiosInstance.get<TokenResponse | undefined>(apiURL(site), {
             params: {
                 action: 'query', meta: 'tokens', type: 'csrf', format: 'json', formatversion: '2', assert: 'user'
             }

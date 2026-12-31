@@ -1,12 +1,14 @@
 /**
- * Adds a zero to the front of a number if it is between 0 and 10.
+ * Adds a zero to the front of a number of one digit.
  *
  * @private
- * @param {number} number The number that needs to be formatted.
- * @returns {string} The number with or without the leading zero.
+ * @param part A part of the date.
+ * @returns The number with at least two digits.
+ * @example
+ *     pad(5); // '05'
  */
-function addZero(number: number): string {
-    return number.toString().length === 1 ? `0${number}` : String(number);
+function pad(part: number): string {
+    return String(part).padStart(2, '0');
 }
 
 /**
@@ -14,10 +16,13 @@ function addZero(number: number): string {
  * Every part is in UTC, so the result does not depend on the timezone of the computer.
  *
  * @private
- * @param {Date} date The date that will be formatted.
- * @returns {string} The formatted date.
+ * @param date The date that will be formatted.
+ * @returns The formatted date.
+ * @example
+ *     dateFormatter(new Date(0)); // '1970-01-01T00:00:00Z'
  */
 export default function dateFormatter(date: Date): string {
-    // eslint-disable-next-line max-len
-    return `${date.getUTCFullYear()}-${addZero(date.getUTCMonth() + 1)}-${addZero(date.getUTCDate())}T${addZero(date.getUTCHours())}:${addZero(date.getUTCMinutes())}:${addZero(date.getUTCSeconds())}Z`;
+    const day = [date.getUTCFullYear(), pad(date.getUTCMonth() + 1), pad(date.getUTCDate())].join('-');
+    const time = [date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()].map((part) => pad(part)).join(':');
+    return `${day}T${time}Z`;
 }

@@ -1,11 +1,12 @@
 import { StatementSchema } from '@wvanderp/wikibase-datamodel-types/zod';
 
-import { Statement as wikidataStatement, Qualifiers as wikidataQualifiers } from './types/wikidata';
+import { Statement as wikidataStatement } from './types/wikidata';
 import Reference from './Reference';
 import Snak from './Snak';
 import { Snaks } from './types/SnaksType';
 import { PString } from './types/strings';
 import arrayEqual, { arrayEqualWith } from './utils/arrayEqual';
+import groupBy from './utils/groupBy';
 import groupInOrder from './utils/groupInOrder';
 import normalizeOutput from './utils/normalizeOutput';
 import snakGenerator from './utils/snakGenerator';
@@ -89,20 +90,7 @@ export default class Statement {
      */
     toJSON(): wikidataStatement {
         const references = this.references.map((reference) => reference.toJSON());
-        const qualifiers = this.qualifiers
-            .map((qualifier) => qualifier.toJSON())
-            .reduce<wikidataQualifiers>(
-                (accumulator, value) => {
-                    if (!(value.property in accumulator)) {
-                        accumulator[value.property] = [];
-                    }
-
-                    accumulator[value.property].push(value);
-
-                    return accumulator;
-                },
-                {}
-            );
+        const qualifiers = groupBy(this.qualifiers.map((snak) => snak.toJSON()), (snak) => snak.property);
 
         return normalizeOutput({
             mainsnak: this.mainsnak.toJSON(),
@@ -142,12 +130,14 @@ export default class Statement {
      *   }
      */
     equals(other: Statement): boolean {
+        // TypeScript cannot call equals() on a union of all snak classes, so compare it as a plain snak
+        const mainsnak: Snak = this.mainsnak;
+
         // The cheap comparisons come first, because diffs compare many statements that differ
         return this.id === other.id
             && this.type === other.type
             && this.rank === other.rank
-            // Compare as plain snaks, because TypeScript cannot call equals() on a union of all snak classes.
-            && (this.mainsnak as Snak).equals(other.mainsnak)
+            && mainsnak.equals(other.mainsnak)
             && arrayEqual(this.qualifiersOrder, other.qualifiersOrder)
             && arrayEqualWith(this.references, other.references, (a, b) => a.equals(b))
             && arrayEqualWith(

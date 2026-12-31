@@ -1,4 +1,5 @@
 import axios from 'axios';
+import MockAdapter from 'axios-mock-adapter';
 
 import { AuthProvider } from '../../../../src/auth/types';
 import Item from '../../../../src/Item';
@@ -62,5 +63,17 @@ describe('UploadOptions authentication contract', () => {
         expect(() => validateAuthentication({ summary: 'Edit' } as UploadOptions)).toThrow(
             'Provide an AuthProvider through auth, or set anonymous to true.'
         );
+    });
+
+    it('sends the user agent and custom headers of an anonymous upload', async () => {
+        const http = new MockAdapter(axios);
+        http.onPost().reply(200, { success: 1, entity: { ...Item.fromNothing().toJSON(), id: 'Q42' } });
+
+        await upload(Item.fromNothing(), {
+            summary: 'Edit', anonymous: true, userAgent, axiosOptions: { headers: { 'X-Test': '1' } }
+        });
+
+        expect(http.history.post[0].headers).toMatchObject({ 'User-Agent': userAgent, 'X-Test': '1' });
+        http.restore();
     });
 });
