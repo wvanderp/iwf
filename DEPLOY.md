@@ -15,7 +15,13 @@ See if the results are acceptable. Then, push the result to Github.
 The integration tests edit item [Q231400](https://test.wikidata.org/wiki/Q231400) on test.wikidata.org. These edits are public and are made in the name of your account.
 
 1. Log in on test.wikidata.org and create a bot password on [Special:BotPasswords](https://test.wikidata.org/wiki/Special:BotPasswords).
-2. Select the grant **Edit existing pages**. The other grants don't replace it: only this one contains the `item-term` right, which is needed to change labels, descriptions and aliases.
+2. Select these grants. iwf doesn't need any others:
+
+   | Grant | Needed for |
+   | --- | --- |
+   | **Edit existing pages** | The integration tests, and everything else that changes or merges existing items. Only this grant contains the `item-term` right, which is needed to change labels, descriptions and aliases |
+   | **Create, edit, and move pages** | Creating items, which the integration tests don't do yet |
+
 3. Put the login in `.env` in the root of the project, which git ignores:
 
    ```ini
@@ -28,7 +34,7 @@ The integration tests edit item [Q231400](https://test.wikidata.org/wiki/Q231400
 | Error | Cause |
 | --- | --- |
 | `PermissionDeniedError` with `permissiondenied` | The bot password lacks the grant from step 2 |
-| `CaptchaNeededError` | The login lacks the `skipcaptcha` right. On 2026-12-31 this happened with an autoconfirmed account, although that group should have the right. The cause is not known yet |
+| `CaptchaNeededError` | The login lacks the `skipcaptcha` right. It is part of the grant **Basic rights**, so selecting more grants doesn't help. On 2026-12-31 this happened with an autoconfirmed account, although that group should have the right. The cause is not known yet |
 
 ## Tagging
 
