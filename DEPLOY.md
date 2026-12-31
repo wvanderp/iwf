@@ -12,8 +12,8 @@ See if the results are acceptable. Then, push the result to Github.
 
 * Bump the `version` field in `package.json` (for example with `pnpm version --no-git-tag-version X.Y.Z`) and commit it
 * Create tag a new version on Github
-  * The tag should be in the format `vX.Y.Z` where X is the major version, Y is the minor version, and Z is the build number
-  * Increment the minor or the build number
+  * The tag should be in the format `vX.Y.Z` where X is the major version, Y is the minor version, and Z is the patch number
+  * Choose the number to increment with [ADR 0006](adr/0006-follow-semantic-versioning-strictly.md). Any change that can break working code needs a new major version
   * The tag must equal `v` followed by the `package.json` version (for example `v1.2.3` for version `1.2.3`), otherwise the publish workflow fails
 * Write the change notes
 * When the tag is saved, Github actions will trigger a build and upload to npm, and the building of the new documentation
