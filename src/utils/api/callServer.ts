@@ -1,8 +1,8 @@
 import axios, { AxiosError, AxiosResponse } from 'axios';
 
 import {
-    APIError, findErrorCode, IWFError, mapAPIError, NetworkError, NotLoggedInError, PermissionDeniedError,
-    RateLimitedError
+    APIError, explainAPIError, findErrorCode, IWFError, mapAPIError, NetworkError, NotLoggedInError,
+    PermissionDeniedError, RateLimitedError
 } from '../../auth/errors';
 import { retryAfterFromHeaders } from '../../auth/utilities';
 import isBrowser from '../isBrowser';
@@ -83,7 +83,7 @@ export default async function callServer<T>(action: string, send: () => Promise<
  *
  * @private
  * @param response The response. Its data can be anything if the server does not behave.
- * @param message The message of the error. Texts of the API are not used, because they may repeat credentials.
+ * @param message What was rejected. An explanation is added for known errors. Texts of the API are not used, because they may repeat credentials.
  * @throws {IWFError} If the API reports an error.
  * @example
  *     throwAPIError(response, 'The upload was rejected by the API.');
@@ -93,7 +93,8 @@ export function throwAPIError(
     message: string
 ): void {
     const { code, messages } = data?.error ?? {};
-    if (typeof code === 'string') {
-        throw mapAPIError(findErrorCode({ code, messages }), message, undefined, retryAfterFromHeaders(headers));
-    }
+    if (typeof code !== 'string') return;
+
+    const reason = findErrorCode({ code, messages });
+    throw mapAPIError(reason, explainAPIError(message, reason), undefined, retryAfterFromHeaders(headers));
 }

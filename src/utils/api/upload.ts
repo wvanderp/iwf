@@ -360,6 +360,9 @@ async function uploadExistingItem(
  * editing it at the same moment
  * @throws {APIError} With the `apiCode` `unresolved-redirect` if someone merged the item into another one, which it
  * now redirects to. Nothing is uploaded, also not with `force`.
+ * @throws {PermissionDeniedError} If the account may not make this edit. The message says why, such as a bot password
+ * without the "Edit existing pages" grant
+ * @throws {CaptchaNeededError} If the server asks for a CAPTCHA, which iwf cannot solve
  * @throws {NetworkError} If there is no response, for example because a browser blocked the request, or if the server has
  * a problem (HTTP 5xx). Without a response, the edit may have been saved.
  * @throws {IWFError} The base class of all errors that are caused by the server, the connection or the login

@@ -231,6 +231,8 @@ The library supports bot passwords, browser OAuth 2.0 with PKCE (`OAuthAuth`), a
 
 Bot passwords are app-specific passwords that can be created in your Wikidata account settings. Use the account and bot name together as `YourUsername@YourBotName`.
 
+Give the bot password the grant **Edit existing pages**, and also **Create, edit, and move pages** if you create items. Without them, `upload()` throws a `PermissionDeniedError`.
+
 ```typescript
 import { Item, BotPasswordAuth, Label, Statement, WikibaseItemSnak } from 'iwf';
 
@@ -338,7 +340,9 @@ If the browser blocks an upload anyway, the `NetworkError` mentions CORS as a li
 | `NetworkError` | There is no response, or the server has a problem (HTTP 5xx) |
 | `RateLimitedError` | Too many requests. `retryAfter` has the seconds to wait, if the server says so |
 | `NotLoggedInError`, `AuthExpiredError` | You have to log in (again) |
-| `PermissionDeniedError` | The server does not allow it |
+| `PermissionDeniedError` | The server does not allow it. The message says why, such as a bot password that lacks a grant |
+| `CaptchaNeededError` | The server asks for a CAPTCHA, which iwf cannot solve |
+| `AbuseFilterError`, `SpamBlocklistError` | A filter of the site stopped the edit |
 | `APIError` | Anything else, such as an item that does not exist or data that iwf does not support |
 
 `details.status` has the HTTP status. After a `NetworkError`, an upload may still have been saved.

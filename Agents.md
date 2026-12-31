@@ -68,6 +68,7 @@ Architecture decision records (ADRs) in [`adr/`](adr/) explain why iwf works the
   test only for the number, and don't use coverage ignore comments.
 - `tests/unit` runs without a network. `tests/integration` uses the real API and should run on every push to
   `main`. This is currently turned off, because CI has no working login for test.wikidata.org.
+  [DEPLOY.md](DEPLOY.md#login-for-the-integration-tests) explains which rights the login needs.
 
 ## Errors you find
 

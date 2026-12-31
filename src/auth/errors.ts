@@ -267,6 +267,42 @@ export function findErrorCode({ code, messages }: { code: string; messages?: unk
     return reasons.find((reason) => reason !== undefined) ?? code;
 }
 
+/** What the caller can do about an error, by API error code. */
+const explanations = new Map([
+    [
+        'permissiondenied',
+        'The account does not have the rights for this. A bot password or OAuth app also needs the right grants: '
+        + '"Edit existing pages" to edit, and "Create, edit, and move pages" as well to create an item.'
+    ],
+    ['blocked', 'The account or IP address is blocked from editing.'],
+    ['autoblocked', 'The IP address is blocked from editing, because a blocked user used it.'],
+    ['readonly', 'The site is read-only at the moment. Try again later.'],
+    ['badtoken', 'The CSRF token is no longer valid, so log in again.'],
+    [
+        'captcha',
+        'The server asks for a CAPTCHA, which iwf cannot solve. '
+        + 'Use an account and login that have the "skipcaptcha" right.'
+    ]
+]);
+
+/**
+ * Adds what the caller can do about an error to its message.
+ *
+ * The text of the API is not used, because it may repeat credentials.
+ *
+ * @private
+ * @param message What went wrong, as a sentence.
+ * @param apiErrorCode The code from `findErrorCode()`.
+ * @returns The message, with an explanation if the code has one.
+ * @example
+ *     explainAPIError('The upload was rejected by the API.', 'blocked');
+ *     // 'The upload was rejected by the API. The account or IP address is blocked from editing.'
+ */
+export function explainAPIError(message: string, apiErrorCode: string): string {
+    const explanation = explanations.get(apiErrorCode);
+    return explanation ? `${message} ${explanation}` : message;
+}
+
 /** Extra information for the errors of `mapAPIError()`. Everything in it ends up in the `details` of the error. */
 export interface APIErrorDetails {
     /** The wiki where the error occurred. */

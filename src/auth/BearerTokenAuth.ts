@@ -6,7 +6,8 @@ import requireUserAgent from '../utils/requireUserAgent';
 
 import { AuthProvider, BearerTokenConfig } from './types';
 import {
-    APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, findErrorCode, mapAPIError
+    APIError, AuthExpiredError, NetworkError, NotLoggedInError, PermissionDeniedError, explainAPIError, findErrorCode,
+    mapAPIError
 } from './errors';
 import { retryAfterFromHeaders } from './utilities';
 
@@ -80,7 +81,8 @@ export default class BearerTokenAuth implements AuthProvider {
                 }
                 const reason = findErrorCode({ code, messages: data.error.messages });
                 const retryAfter = retryAfterFromHeaders(response.headers);
-                throw mapAPIError(reason, 'Authenticated API request failed.', undefined, retryAfter);
+                const message = explainAPIError('Authenticated API request failed.', reason);
+                throw mapAPIError(reason, message, undefined, retryAfter);
             }
             return response;
         }, (error: unknown) => {
