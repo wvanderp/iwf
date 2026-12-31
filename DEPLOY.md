@@ -6,7 +6,29 @@ This guide will instruct you on how to deploy iwf
 
 First, run `pnpm run lint` and `pnpm run test` and `pnpm run test:all` to lint and test the project.
 
+`pnpm run test:all` also runs the integration tests, which need [a login for test.wikidata.org](#login-for-the-integration-tests).
+
 See if the results are acceptable. Then, push the result to Github.
+
+### Login for the integration tests
+
+The integration tests edit item [Q231400](https://test.wikidata.org/wiki/Q231400) on test.wikidata.org. These edits are public and are made in the name of your account.
+
+1. Log in on test.wikidata.org and create a bot password on [Special:BotPasswords](https://test.wikidata.org/wiki/Special:BotPasswords).
+2. Select the grant **Edit existing pages**. The other grants don't replace it: only this one contains the `item-term` right, which is needed to change labels, descriptions and aliases.
+3. Put the login in `.env` in the root of the project, which git ignores:
+
+   ```ini
+   WIKIDATA_USERNAME=YourUsername@YourBotName
+   WIKIDATA_PASSWORD=your-bot-password
+   ```
+
+4. Run `pnpm run test:all`.
+
+| Error | Cause |
+| --- | --- |
+| `PermissionDeniedError` with `permissiondenied` | The bot password lacks the grant from step 2 |
+| `CaptchaNeededError` | The login lacks the `skipcaptcha` right. On 2026-12-31 this happened with an autoconfirmed account, although that group should have the right. The cause is not known yet |
 
 ## Tagging
 

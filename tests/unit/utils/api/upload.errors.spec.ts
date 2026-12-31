@@ -133,6 +133,35 @@ describe.each(providers)('%s upload errors', (provider) => {
         expect(inspect(error, { depth: 10 })).not.toContain(secret);
     });
 
+    // The first two are what test.wikidata.org answers when a bot password lacks a grant, and when it wants a CAPTCHA
+    it.each([
+        [
+            {
+                code: 'permissiondenied',
+                messages: [{ name: 'wikibase-api-permissiondenied' }, { name: 'badaccess-group0' }]
+            },
+            PermissionDeniedError,
+            /does not have the rights.*grants.*"Edit existing pages"/
+        ],
+        [
+            { code: 'failed-save', messages: [{ name: 'wikibase-api-failed-save' }, { name: 'captcha-edit-fail' }] },
+            CaptchaNeededError,
+            /asks for a CAPTCHA.*"skipcaptcha"/
+        ],
+        [{ code: 'blocked' }, PermissionDeniedError, /is blocked/],
+        [{ code: 'autoblocked' }, PermissionDeniedError, /is blocked/],
+        [{ code: 'readonly' }, PermissionDeniedError, /read-only.*later/],
+        [{ code: 'badtoken' }, PermissionDeniedError, /no longer valid.*log in again/]
+    ] as const)('explains what to do about %j', async (apiError, ErrorType, explanation) => {
+        const { auth, mock } = await authenticate(provider);
+        mock.onPost().reply(200, { error: { ...apiError, info: secret } });
+        const options = auth ? { auth, summary: secret } : { anonymous: true as const, userAgent, summary: secret };
+        const error: unknown = await upload(Item.fromNothing(), options).catch((error_: unknown) => error_);
+        expect(error).toBeInstanceOf(ErrorType);
+        expect((error as Error).message).toMatch(explanation);
+        expect((error as Error).message).not.toContain(secret);
+    });
+
     it.each([
         secret, {}, [null], [secret], [{ name: 1 }]
     ])('keeps the code of a failed save with malformed messages: %j', async (messages) => {
