@@ -1,0 +1,2 @@
+# Git on Windows must not change the line endings of patches, or they may no longer apply.
+*.patch text eol=lf

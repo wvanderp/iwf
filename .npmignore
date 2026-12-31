@@ -21,3 +21,6 @@ tests/
 codecov.yml
 tsconfig.build.json
 tsconfig.json
+patches/
+pnpm-workspace.yaml
+.gitattributes
