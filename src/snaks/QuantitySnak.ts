@@ -101,7 +101,7 @@ export default class QuantitySnak extends Snak {
     }
 
     /**
-     * The unit as a Wikidata entity URI, or '1' when the quantity has no unit.
+     * The unit as the URI of an item, such as `http://www.wikidata.org/entity/Q11573`, or '1' when the quantity has no unit.
      * Snaks without a value (novalue/somevalue) default to '1'.
      *
      * @returns The unit.
@@ -228,25 +228,42 @@ export default class QuantitySnak extends Snak {
      * @param quantity Amount of the quantity.
      * @param [lowerBound] LowerBound of the quantity.
      * @param [upperBound] UpperBound of the quantity.
-     * @param [unit] Unit of the quantity.
+     * @param [unit] The item that is the unit of the quantity. Without it, the quantity has no unit.
+     * @param [conceptBaseUri] The start of the item URIs on the Wikibase that has the unit (defaults to Wikidata).
+     * It can differ from the address of the site: Wikidata uses `http` here, not `https`. A site returns its own
+     * as `wikibase-conceptbaseuri` from `/w/api.php?action=query&meta=siteinfo&format=json`.
      * @returns A snak with the given properties.
+     * @throws {TypeError} If the conceptBaseUri does not start with `http://` or `https://`, or does not end with
+     * `/` or `#`.
+     * @throws {Error} If the upperBound is smaller than the quantity or the lowerBound is bigger than the quantity.
      * @example
      *     const snak = QuantitySnak.fromNumbers('P1215', 1);
+     * @example
+     *     // A unit on another Wikibase
+     *     const snak = QuantitySnak.fromNumbers('P1', 5, null, null, 'Q2', 'https://wikibase.example/entity/');
      */
     static fromNumbers(
         property: PString,
         quantity: number,
         lowerBound?: number | null,
         upperBound?: number | null,
-        unit?: QString
+        unit?: QString,
+        conceptBaseUri = 'http://www.wikidata.org/entity/'
     ): QuantitySnak {
+        if (!/^https?:\/\/.+[#/]$/.test(conceptBaseUri)) {
+            throw new TypeError(
+                'conceptBaseUri must be a URL that ends with / or #, such as http://www.wikidata.org/entity/, '
+                + `but it is '${conceptBaseUri}'`
+            );
+        }
+
         return new QuantitySnak({
             snaktype: 'value',
             property,
             datavalue: {
                 value: {
                     amount: quantity.toString(),
-                    unit: unit ? `http://www.wikidata.org/entity/${unit}` : '1',
+                    unit: unit ? `${conceptBaseUri}${unit}` : '1',
                     upperBound: upperBound?.toString(),
                     lowerBound: lowerBound?.toString()
                 },
