@@ -3,6 +3,7 @@ import {
     WikibaseItemSnak
 } from '../../src';
 import type { MergeConflict, SavedItem, UploadOptions } from '../../src';
+import mergeItems from '../../src/utils/merge/mergeItems';
 
 import FakeWikidata from './testUtils/fakeWikidata';
 
@@ -108,6 +109,41 @@ async function uploadSuccessfully(
 }
 
 describe('changes on one side', () => {
+    it('sends the complete item when creating one', async () => {
+        const created = createItem();
+        created.id = undefined;
+        created.statements = [createStatement('Q5')];
+
+        expect(await uploadSuccessfully(created)).toStrictEqual(created.toJSON());
+        expect(wikidata.uploads[0].baserevid).toBeNull();
+    });
+
+    it('sends no edits when nothing changed, even if the statements were reordered', async () => {
+        item.statements.reverse();
+
+        expect(await uploadSuccessfully()).toStrictEqual({ ...Item.fromNothing().toJSON(), id: 'Q42' });
+        expect(wikidata.uploads[0].baserevid).toBe('100');
+    });
+
+    it('sends only changed languages and sites, including the complete reordered alias list', async () => {
+        item.labels.push(Label.fromString('nl', 'Mine'));
+        item.descriptions[0].value = 'author';
+        item.descriptions.push(Description.fromString('nl', 'schrijver'));
+        item.aliases.reverse();
+        item.sitelinks.push(SiteLink.fromString('nlwiki', 'Mine'));
+        wikidata.editBySomeoneElse((theirs) => {
+            theirs.descriptions.push(Description.fromString('de', 'Schriftsteller'));
+            theirs.aliases.push(Alias.fromString('de', 'Theirs'));
+        });
+
+        const data = await uploadSuccessfully();
+        expect(data.labels).toStrictEqual({ nl: { language: 'nl', value: 'Mine' } });
+        expect(data.descriptions).toStrictEqual(item.toJSON().descriptions);
+        expect(data.aliases).toStrictEqual(item.toJSON().aliases);
+        expect(data.sitelinks).toStrictEqual({ nlwiki: { site: 'nlwiki', title: 'Mine', badges: [] } });
+        expect(data.claims).toStrictEqual({});
+    });
+
     it('uploads only-local changes against the latest revision', async () => {
         getStatement(item, firstId).rank = 'preferred';
         getStatement(item, firstId).qualifiers.push(StringSnak.fromString('P1', 'x'));
@@ -150,8 +186,12 @@ describe('changes on one side', () => {
         const data = await uploadSuccessfully();
 
         const latest = await wikidata.request();
+        const { merged } = mergeItems(item, latest);
         latest.labels.push(Label.fromString('nl', 'Mine'));
-        expect(data).toStrictEqual(latest.toJSON());
+        expect(merged.toJSON()).toStrictEqual(latest.toJSON());
+        expect(data).toStrictEqual({
+            ...Item.fromNothing().toJSON(), id: 'Q42', labels: { nl: { language: 'nl', value: 'Mine' } }
+        });
         expect(wikidata.uploads[0].baserevid).toBe('101');
     });
 
@@ -166,9 +206,11 @@ describe('changes on one side', () => {
 
         const data = await uploadSuccessfully();
 
-        expect(data.claims.P31).toMatchObject([
+        const { merged } = mergeItems(item, await wikidata.request());
+        expect(merged.toJSON().claims.P31).toMatchObject([
             { id: firstId, rank: 'preferred' }, { id: secondId, rank: 'deprecated' }
         ]);
+        expect(data.claims.P31).toStrictEqual([getStatement(item, firstId).toJSON()]);
         expect(data.aliases.en.map(({ value }) => value)).toStrictEqual(['Bop Ad', 'Theirs', 'Mine']);
     });
 });
@@ -206,7 +248,8 @@ describe('the same change on both sides', () => {
         const latest = await wikidata.request();
 
         expect(checkForConflicts(item, latest)).toStrictEqual([]);
-        expect(await uploadSuccessfully()).toStrictEqual(latest.toJSON());
+        expect(mergeItems(item, latest).merged.toJSON()).toStrictEqual(latest.toJSON());
+        expect(await uploadSuccessfully()).toStrictEqual({ ...Item.fromNothing().toJSON(), id: 'Q42' });
     });
 
     it('does not duplicate a statement that both sides added', async () => {
@@ -225,7 +268,9 @@ describe('the same change on both sides', () => {
         });
 
         const data = await uploadSuccessfully();
-        expect(data.claims.P31.map(({ id }) => id)).toStrictEqual([firstId, secondId, thirdId]);
+        const { merged } = mergeItems(item, await wikidata.request());
+        expect(merged.statements.map(({ id }) => id)).toStrictEqual([firstId, secondId, thirdId]);
+        expect(data.claims).toStrictEqual({});
     });
 
     it('adds the rest when we added an equal statement more often', async () => {
@@ -233,15 +278,14 @@ describe('the same change on both sides', () => {
         wikidata.editBySomeoneElse((theirs) => { theirs.addStatement(createStatement('Q7', thirdId)); });
 
         const data = await uploadSuccessfully();
-        expect(data.claims.P31.map(({ id }) => id))
-            .toStrictEqual([firstId, secondId, thirdId, undefined]);
+        expect(data.claims.P31).toStrictEqual([createStatement('Q7').toJSON()]);
     });
 
     it('adds a statement that equals one from before the edit', async () => {
         item.addStatement(createStatement('Q5'));
 
         const data = await uploadSuccessfully();
-        expect(data.claims.P31).toHaveLength(3);
+        expect(data.claims.P31).toStrictEqual([createStatement('Q5').toJSON()]);
     });
 
     it('sees a different order of qualifiers as a change', async () => {
@@ -354,7 +398,9 @@ describe('resolving conflicts', () => {
 
         expect(checkForConflicts(item, await wikidata.request())).toStrictEqual([]);
         const data = await uploadSuccessfully();
-        expect(data.claims.P31[0]).toMatchObject({ id: firstId, rank });
+        const { merged } = mergeItems(item, await wikidata.request());
+        expect(getStatement(merged, firstId).rank).toBe(rank);
+        expect(data.claims).toStrictEqual(choose === 'useMine' ? { P31: [getStatement(item, firstId).toJSON()] } : {});
     });
 
     it('uploads a third answer, and keeps the last choice', async () => {
@@ -379,7 +425,7 @@ describe('resolving conflicts', () => {
         expect(left.map(({ type }) => type)).toStrictEqual(['label']);
         left[0].useTheirs();
         const data = await uploadSuccessfully();
-        expect(data.labels.en.value).toBe('Theirs');
+        expect(data.labels).toStrictEqual({});
         expect(data.claims.P31[0]).toMatchObject({ rank: 'preferred' });
     });
 
@@ -402,7 +448,8 @@ describe('resolving conflicts', () => {
         wikidata.editBySomeoneElse((theirs) => { theirs.labels.push(Label.fromString('de', 'Theirs')); });
 
         const data = await uploadSuccessfully();
-        expect(data.labels.de.value).toBe('Theirs');
+        expect(data.labels).toStrictEqual({});
+        expect(data.claims.P31).toStrictEqual([getStatement(item, firstId).toJSON()]);
     });
 
     it('adds a statement again, with a new ID, when we keep what someone else removed', async () => {
@@ -513,10 +560,9 @@ describe('force', () => {
 
         expect(data.claims.P31).toStrictEqual([
             createItemStatement('preferred'),
-            createStatement('Q8', thirdId).toJSON(),
             { id: secondId, remove: '' }
         ]);
-        expect(data.labels.en.value).toBe('Theirs');
+        expect(data.labels).toStrictEqual({});
         expect(wikidata.uploads[0].baserevid).toBe('101');
     });
 
@@ -576,23 +622,20 @@ describe('an item without an original', () => {
         const data = await uploadSuccessfully(partial);
 
         expect(data.claims.P31).toStrictEqual([
-            createStatement('Q5', firstId).toJSON(), createStatement('Q7').toJSON(), { id: secondId, remove: '' }
+            createStatement('Q7').toJSON(), { id: secondId, remove: '' }
         ]);
-        expect(data.descriptions.en.value).toBe('writer');
-        expect(data.aliases.en).toHaveLength(2);
+        expect(data.descriptions).toStrictEqual({});
+        expect(data.aliases).toStrictEqual({});
     });
 
     it('applies our edits and removes nothing with force', async () => {
         const data = await uploadSuccessfully(createPartialItem(), { force: true });
 
-        const expected = createItem().toJSON();
-        expect(data).toMatchObject({
-            descriptions: expected.descriptions, aliases: expected.aliases, sitelinks: expected.sitelinks
-        });
+        expect(data.descriptions).toStrictEqual({});
+        expect(data.aliases).toStrictEqual({});
+        expect(data.sitelinks).toStrictEqual({});
         expect(data.labels).toMatchObject({ en: { value: 'Mine' }, nl: { value: 'Mine' } });
-        expect(data.claims.P31).toStrictEqual([
-            ...createItem().statements.map((statement) => statement.toJSON()), createStatement('Q7').toJSON()
-        ]);
+        expect(data.claims.P31).toStrictEqual([createStatement('Q7').toJSON()]);
     });
 
     it('reports a statement that is no longer on Wikidata', async () => {
@@ -629,7 +672,7 @@ describe('edits during an upload', () => {
 
         const { claims } = await uploadSuccessfully();
 
-        expect(claims.P31.map(({ id }) => id)).toStrictEqual([firstId, secondId, thirdId]);
+        expect(claims.P31).toStrictEqual([getStatement(item, firstId).toJSON()]);
         expect(wikidata.uploads.map(({ baserevid }) => baserevid)).toStrictEqual(['100', '101']);
     });
 
@@ -662,11 +705,12 @@ describe('edits during an upload', () => {
     });
 
     it('uploads the item as it was when upload() was called', async () => {
+        item.labels[0].value = 'On time';
         const uploading = uploadSuccessfully();
         item.labels[0].value = 'Too late';
 
         const data = await uploading;
-        expect(data.labels.en.value).toBe('Douglas Adams');
+        expect(data.labels.en.value).toBe('On time');
     });
 
     it('is not confused by a server that still serves an older revision', async () => {
@@ -694,7 +738,7 @@ describe('continuing after an upload', () => {
 
         const data = await uploadSuccessfully(result.item);
         expect(data.labels.de.value).toBe('');
-        expect(data.descriptions.en.value).toBe('theirs');
+        expect(data.descriptions).toStrictEqual({});
     });
 });
 
@@ -749,7 +793,7 @@ describe('saving an edit', () => {
         expect(restored.toJSON()).toStrictEqual(item.toJSON());
         const data = await uploadSuccessfully(restored);
         expect(data.claims.P31[0]).toMatchObject({ rank: 'preferred' });
-        expect(data.labels).toStrictEqual({ de: { language: 'de', value: 'Theirs' }, en: { language: 'en', value: '' } });
+        expect(data.labels).toStrictEqual({ en: { language: 'en', value: '' } });
     });
 
     it('does not share anything with the item', () => {

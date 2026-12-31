@@ -6,9 +6,10 @@ import { WbeditentityResponse } from '../../types/apiResponse';
 import { WbeditentityResponseSchema } from '../../schemas/wikidata';
 import { StatementChange } from '../diff/statementsDiff';
 import isStatementChange from '../guards/Changes';
-import { UploadFormat } from '../../types/uploadFormat';
+import type { AliasesPlus, LabelsPlus, StatementMapPlus, UploadFormat } from '../../types/uploadFormat';
 import { QString } from '../../types/strings';
-import { AliasChange } from '../diff/aliasDiff';
+import { arrayEqualWith } from '../arrayEqual';
+import type { DescriptionChange } from '../diff/descriptionDiff';
 import { LabelChange } from '../diff/labelDiff';
 import { SiteLinkChange } from '../diff/siteLinkDiff';
 import { AuthProvider } from '../../auth/types';
@@ -142,123 +143,100 @@ export function generateURL(server: string, isNewItem: boolean, origin?: string)
 }
 
 /**
- * Applies statement removals to the upload payload.
+ * Wikibase updates statements by ID and creates one for each entry without an ID.
+ * Keep edits to existing statements first, followed by additions and then removal markers.
+ * A move to another property is an addition without the old ID and a removal under the old property.
  *
- * A statement that moved to another property is removed under its old property. Merging already took the ID
- * from the moved statement, because Wikibase rejects a known ID in combination with another property.
- *
- * @param json The upload payload to mutate.
- * @param diffs The item diffs to apply.
+ * @param changes The statement changes from the latest revision to the merged item.
+ * @returns Only the affected statements, grouped by property.
  * @example
- *     applyRemovedStatements(json, diffs);
+ *     const claims = changedStatements(diffs.filter(isStatementChange));
  */
-function applyRemovedStatements(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
-    const removedStatements = diffs.filter((diff) => isStatementChange(diff) && diff.action === 'remove') as StatementChange[];
+function changedStatements(changes: StatementChange[]): StatementMapPlus {
+    const claims: StatementMapPlus = {};
+    const order = { update: 0, add: 1, remove: 2 };
+    changes.sort((a, b) => order[a.action] - order[b.action]);
 
-    for (const removedStatement of removedStatements) {
-        if (!removedStatement.old?.id) {
-            continue;
+    for (const change of changes) {
+        if (change.new) {
+            const property = change.new.mainsnak.property;
+            claims[property] ??= [];
+            claims[property].push(change.new);
+        } else if (change.old?.id) {
+            const property = change.old.mainsnak.property;
+            claims[property] ??= [];
+            claims[property].push({ id: change.old.id, remove: '' });
         }
-
-        if (!json.claims[removedStatement.old.mainsnak.property]) {
-            json.claims[removedStatement.old.mainsnak.property] = [];
-        }
-
-        json.claims[removedStatement.old.mainsnak.property].push({ remove: '', id: removedStatement.old.id });
     }
+    return claims;
 }
 
 /**
- * Applies alias removals to the upload payload.
- *
- * Wikibase replaces all aliases of a language with the plain entries it receives, so leaving an alias
- * out already removes it. Without any plain entries it keeps the list and only applies the `remove`
- * entries. Those are therefore needed only for languages that have no aliases left.
+ * Wikibase replaces the aliases of a language with the plain entries it receives.
+ * Compare the lists in order because Item.diff() ignores reordering. If no aliases remain,
+ * send explicit removals for that language.
  *
  * @see https://github.com/wikimedia/mediawiki-extensions-Wikibase/blob/master/repo/includes/ChangeOp/Deserialization/AliasesChangeOpDeserializer.php
- * @param json The upload payload to mutate.
- * @param diffs The item diffs to apply.
+ * @param latest The item on the server.
+ * @param item The merged item.
+ * @returns The complete alias lists for changed languages and any removals.
  * @example
- *     applyRemovedAliases(json, diffs);
+ *     const aliases = changedAliases(latest, merged);
  */
-function applyRemovedAliases(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
-    const removedAliases = diffs.filter((diff) => diff.action === 'remove' && diff.type === 'alias') as AliasChange[];
-    const remainingLanguages = new Set(Object.keys(json.aliases));
+function changedAliases(latest: Item, item: Item): AliasesPlus {
+    const aliases: AliasesPlus = {};
+    const languages = new Set([...latest.aliases, ...item.aliases].map(({ language }) => language));
 
-    for (const removedAlias of removedAliases) {
-        if (
-            removedAlias.old?.language
-            && removedAlias.old.value
-            && !remainingLanguages.has(removedAlias.old.language)
-        ) {
-            if (!json.aliases[removedAlias.old.language]) {
-                json.aliases[removedAlias.old.language] = [];
-            }
+    for (const language of languages) {
+        const before = latest.aliases.filter((alias) => alias.language === language);
+        const after = item.aliases.filter((alias) => alias.language === language);
+        if (arrayEqualWith(before, after, (a, b) => a.equals(b))) continue;
 
-            json.aliases[removedAlias.old.language].push({
-                language: removedAlias.old.language,
-                value: removedAlias.old.value,
-                remove: ''
-            });
-        }
+        aliases[language] = after.length > 0
+            ? after.map((alias) => alias.toJSON())
+            : [...new Set(before.map((alias) => alias.value))].map((value) => ({ language, value, remove: '' }));
     }
+    return aliases;
 }
 
 /**
- * Applies label removals to the upload payload.
+ * An empty value removes the label or description in that language.
  *
- * @param json The upload payload to mutate.
- * @param diffs The item diffs to apply.
+ * @param changes Changes to either the labels or the descriptions.
+ * @returns The affected languages and their new values.
  * @example
- *     applyRemovedLabels(json, diffs);
+ *     const labels = changedTerms(diffs.filter((change) => change.type === 'label'));
  */
-function applyRemovedLabels(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
-    const removedLabels = diffs.filter((diff) => diff.action === 'remove' && diff.type === 'label') as LabelChange[];
-
-    for (const removedLabel of removedLabels) {
-        if (removedLabel.old?.language && removedLabel.old.value) {
-            json.labels[removedLabel.old.language] = { language: removedLabel.old.language, value: '' };
+function changedTerms(changes: (LabelChange | DescriptionChange)[]): LabelsPlus {
+    const terms: LabelsPlus = {};
+    for (const change of changes) {
+        if (change.new) terms[change.new.language] = change.new;
+        if (change.old && change.action === 'remove') {
+            const { language } = change.old;
+            terms[language] = { language, value: '' };
         }
     }
+    return terms;
 }
 
 /**
- * Applies description removals to the upload payload.
+ * An empty title removes the sitelink for that site.
  *
- * @param json The upload payload to mutate.
- * @param diffs The item diffs to apply.
+ * @param changes The changes to the sitelinks.
+ * @returns Only the affected sites and their new sitelinks.
  * @example
- *     applyRemovedDescriptions(json, diffs);
+ *     const sitelinks = changedSitelinks(diffs.filter((change) => change.type === 'siteLink'));
  */
-function applyRemovedDescriptions(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
-    const removedDescriptions = diffs.filter((diff) => diff.action === 'remove' && diff.type === 'description') as LabelChange[];
-
-    for (const removedDescription of removedDescriptions) {
-        if (removedDescription.old?.language && removedDescription.old.value) {
-            json.descriptions[removedDescription.old.language] = {
-                language: removedDescription.old.language,
-                value: ''
-            };
+function changedSitelinks(changes: SiteLinkChange[]): UploadFormat['sitelinks'] {
+    const sitelinks: UploadFormat['sitelinks'] = {};
+    for (const change of changes) {
+        if (change.new) sitelinks[change.new.site] = change.new;
+        if (change.old && change.action === 'remove') {
+            const { site } = change.old;
+            sitelinks[site] = { site, title: '' };
         }
     }
-}
-
-/**
- * Applies sitelink removals to the upload payload.
- *
- * @param json The upload payload to mutate.
- * @param diffs The item diffs to apply.
- * @example
- *     applyRemovedSitelinks(json, diffs);
- */
-function applyRemovedSitelinks(json: UploadFormat, diffs: ReturnType<Item['diff']>): void {
-    const removedSitelinks = diffs.filter((diff) => diff.action === 'remove' && diff.type === 'siteLink') as SiteLinkChange[];
-
-    for (const removedSitelink of removedSitelinks) {
-        if (removedSitelink.old?.site && removedSitelink.old.title) {
-            json.sitelinks[removedSitelink.old.site] = { site: removedSitelink.old.site, title: '' };
-        }
-    }
+    return sitelinks;
 }
 
 /**
@@ -291,26 +269,28 @@ export function validateAuthentication(options: UploadOptions): AuthMethod {
 
 /**
  * Generates the data to upload to the Wikidata API.
- * It is the whole item, plus markers for everything that is removed, because leaving a part out keeps it.
+ * For an existing item, omitted parts stay untouched. Removals need explicit markers.
  *
  * @private
- * @param latest The item as it is on the server. A new item is compared with an empty one.
+ * @param latest The item on the server. Ignored when creating a new item.
  * @param item The item as it should become.
  * @returns The data to upload.
  * @example
  *     const data = generateUploadData(latest, merged);
  */
 export function generateUploadData(latest: Item, item: Item): UploadFormat {
+    if (!isExistingItem(item)) return item.toJSON();
+
     const diffs = latest.diff(item);
-    const json = item.toJSON();
-
-    applyRemovedStatements(json, diffs);
-    applyRemovedAliases(json, diffs);
-    applyRemovedLabels(json, diffs);
-    applyRemovedDescriptions(json, diffs);
-    applyRemovedSitelinks(json, diffs);
-
-    return json;
+    return {
+        type: item.type,
+        id: item.id,
+        labels: changedTerms(diffs.filter((change) => change.type === 'label')),
+        descriptions: changedTerms(diffs.filter((change) => change.type === 'description')),
+        aliases: changedAliases(latest, item),
+        claims: changedStatements(diffs.filter(isStatementChange)),
+        sitelinks: changedSitelinks(diffs.filter((change) => change.type === 'siteLink'))
+    };
 }
 
 /**
@@ -475,6 +455,7 @@ async function uploadExistingItem(
  * others made since you fetched it:
  *
  * - What only you changed is uploaded, and what only others changed is kept.
+ * - Changing aliases sends the complete merged list for that language, including its order.
  * - A part is only removed if you removed it.
  * - The same change on both sides is fine, and a statement that both sides added is added once.
  * - When both sides changed the same statement, label, description or sitelink in different ways, or one

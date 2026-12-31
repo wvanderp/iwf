@@ -42,6 +42,20 @@ describe('editing existing statements', () => {
         createStatement(WikibaseItemSnak.fromID('P31', 'Q6'), secondId)
     );
 
+    it('sends just one addition to a property with 700 statements', async () => {
+        const large = createItem(...Array.from({ length: 700 }, (_, index) => createStatement(
+            WikibaseItemSnak.fromID('P527', `Q${index + 1}`),
+            `Q42$11111111-1111-1111-1111-${String(index).padStart(12, '0')}`
+        )));
+        const edited = new Item(large.toJSON());
+        const added = createStatement(WikibaseItemSnak.fromID('P527', 'Q701'));
+        edited.addStatement(added);
+
+        const payload = await uploadPayload(large, edited);
+        expect(payload.claims.P527).toHaveLength(1);
+        expect(payload.claims).toStrictEqual({ P527: [added.toJSON()] });
+    });
+
     it.each<[string, (statement: Statement) => void]>([
         ['rank', (statement) => { statement.rank = 'preferred'; }],
         ['value', (statement) => { statement.mainsnak = WikibaseItemSnak.fromID('P31', 'Q7'); }],
@@ -59,7 +73,7 @@ describe('editing existing statements', () => {
             new: edited.statements[0].toJSON()
         }]);
         const payload = await uploadPayload(original, edited);
-        expect(payload.claims).toStrictEqual(edited.toJSON().claims);
+        expect(payload.claims).toStrictEqual({ P31: [edited.statements[0].toJSON()] });
     });
 
     it('sends a removal only for the statement that was removed', async () => {
@@ -101,7 +115,7 @@ describe('editing existing statements', () => {
         const { id, ...movedWithoutId } = moved;
         const payload = await uploadPayload(original, edited);
         expect(payload.claims).toStrictEqual({
-            P31: [original.statements[1].toJSON(), { id, remove: '' }],
+            P31: [{ id, remove: '' }],
             [property]: [movedWithoutId]
         });
     });
@@ -150,7 +164,7 @@ describe('statements without an ID', () => {
 
         expect(original.diff(edited).map(({ action }) => action)).toStrictEqual(['add']);
         const payload = await uploadPayload(original, edited);
-        expect(payload.claims).toStrictEqual(edited.toJSON().claims);
+        expect(payload.claims).toStrictEqual({ P31: [edited.statements[1].toJSON()] });
     });
 
     it('replaces an existing statement by a new one without an ID', async () => {
