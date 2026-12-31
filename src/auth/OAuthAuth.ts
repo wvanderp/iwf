@@ -1,7 +1,9 @@
 import axios, { AxiosInstance } from 'axios';
 import { z } from 'zod';
 
+import apiURL from '../utils/api/apiUrl';
 import callServer, { APIErrorResponse, throwAPIError } from '../utils/api/callServer';
+import isBrowser from '../utils/isBrowser';
 import { generateCodeVerifier, generateCodeChallenge } from '../utils/pkce';
 import requireUserAgent from '../utils/requireUserAgent';
 
@@ -10,8 +12,14 @@ import { APIError, AuthExpiredError, IWFError, NotLoggedInError, PermissionDenie
 
 const AUTH_BASE_URL = 'https://meta.wikimedia.org/w/rest.php/oauth2';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const globalWindow = globalThis as any;
+// The parts of a browser that the login uses. iwf is compiled without the types of a browser, because most of
+// it also runs on a server. Only use these after isBrowser().
+declare const location: { href: string };
+declare const sessionStorage: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+    removeItem: (key: string) => void;
+};
 
 /**
  * OAuth 2.0 scopes required for reading and writing to Wikibase
@@ -44,16 +52,17 @@ const TokenResponseSchema = z.object({
  * Requests an access token.
  *
  * @param parameters The parameters of the grant.
+ * @param userAgent Identifies the application.
  * @throws {IWFError} If the request fails. The HTTP status is in its details.
  * @returns The tokens.
  * @example
- *     const tokens = await requestTokens({ grant_type: 'refresh_token', client_id, refresh_token });
+ *     const tokens = await requestTokens({ grant_type: 'refresh_token', client_id, refresh_token }, userAgent);
  */
-async function requestTokens(parameters: Record<string, string>): Promise<TokenSet> {
+async function requestTokens(parameters: Record<string, string>, userAgent: string): Promise<TokenSet> {
     const response = await callServer('Requesting an access token', () => axios.post<unknown>(
         `${AUTH_BASE_URL}/access_token`,
         new URLSearchParams(parameters).toString(),
-        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
+        { headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': userAgent } }
     ));
 
     const { success, data } = TokenResponseSchema.safeParse(response.data);
@@ -144,8 +153,7 @@ export default class OAuthAuth implements AuthProvider {
      *   // browser navigates to Wikimedia login page
      */
     async login(): Promise<void> {
-        // @ts-expect-error - We are checking if window exists and not using it if it doesn't.
-        if (globalThis.window === undefined) {
+        if (!isBrowser()) {
             throw new TypeError('OAuthAuth.login() can only be called in a browser environment.');
         }
 
@@ -153,8 +161,8 @@ export default class OAuthAuth implements AuthProvider {
         const verifier = generateCodeVerifier();
         const challenge = await generateCodeChallenge(verifier);
 
-        globalWindow.sessionStorage.setItem('iwf_oauth_state', state);
-        globalWindow.sessionStorage.setItem('iwf_oauth_verifier', verifier);
+        sessionStorage.setItem('iwf_oauth_state', state);
+        sessionStorage.setItem('iwf_oauth_verifier', verifier);
 
         const parameters = new URLSearchParams({
             client_id: this.clientId,
@@ -166,7 +174,7 @@ export default class OAuthAuth implements AuthProvider {
             code_challenge_method: 'S256'
         });
 
-        globalWindow.location.href = `${AUTH_BASE_URL}/authorize?${parameters.toString()}`;
+        location.href = `${AUTH_BASE_URL}/authorize?${parameters.toString()}`;
     }
 
     /**
@@ -185,19 +193,18 @@ export default class OAuthAuth implements AuthProvider {
      *   window.location.href = '/';
      */
     async handleCallback(): Promise<void> {
-        // @ts-expect-error - We are checking if window exists and not using it if it doesn't.
-        if (globalThis.window === undefined) {
+        if (!isBrowser()) {
             throw new TypeError('OAuthAuth.handleCallback() can only be called in a browser environment.');
         }
 
-        const url = new URL(globalWindow.location.href as string);
+        const url = new URL(location.href);
         const code = url.searchParams.get('code');
         const state = url.searchParams.get('state');
         const error = url.searchParams.get('error');
         const errorDescription = url.searchParams.get('error_description');
 
-        const storedState = globalWindow.sessionStorage.getItem('iwf_oauth_state') as string | null;
-        const verifier = globalWindow.sessionStorage.getItem('iwf_oauth_verifier') as string | null;
+        const storedState = sessionStorage.getItem('iwf_oauth_state');
+        const verifier = sessionStorage.getItem('iwf_oauth_verifier');
 
         if (error) {
             throw new PermissionDeniedError(
@@ -220,8 +227,8 @@ export default class OAuthAuth implements AuthProvider {
         }
 
         // Clear session storage before the request to prevent replay on double-render
-        globalWindow.sessionStorage.removeItem('iwf_oauth_state');
-        globalWindow.sessionStorage.removeItem('iwf_oauth_verifier');
+        sessionStorage.removeItem('iwf_oauth_state');
+        sessionStorage.removeItem('iwf_oauth_verifier');
 
         try {
             this.tokens = await requestTokens({
@@ -230,7 +237,7 @@ export default class OAuthAuth implements AuthProvider {
                 code,
                 redirect_uri: this.redirectUri,
                 code_verifier: verifier
-            });
+            }, this.userAgent);
         } catch (error) {
             if (!isRejectedGrant(error)) throw error;
             throw new NotLoggedInError('The OAuth login was rejected. Please start the login flow again.');
@@ -270,7 +277,7 @@ export default class OAuthAuth implements AuthProvider {
                     grant_type: 'refresh_token',
                     client_id: this.clientId,
                     refresh_token: refreshToken
-                });
+                }, this.userAgent);
                 this.tokens = { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
                 this.csrfTokenCache.clear();
                 return tokens.accessToken;
@@ -307,9 +314,6 @@ export default class OAuthAuth implements AuthProvider {
 
         const token = await this.getValidAccessToken();
 
-        const siteURL = new URL(site);
-        const apiURL = `${siteURL.origin}/w/api.php`;
-
         const parameters = new URLSearchParams({
             action: 'query',
             meta: 'tokens',
@@ -320,8 +324,8 @@ export default class OAuthAuth implements AuthProvider {
         });
 
         const response = await callServer('Requesting a CSRF token', () => axios.get<CsrfTokenResponse | undefined>(
-            `${apiURL}?${parameters.toString()}`,
-            { headers: { Authorization: `Bearer ${token}` } }
+            `${apiURL(site)}?${parameters.toString()}`,
+            { headers: { Authorization: `Bearer ${token}`, 'User-Agent': this.userAgent } }
         ));
         throwAPIError(response, 'The request for a CSRF token was rejected by the API.');
 
@@ -349,7 +353,7 @@ export default class OAuthAuth implements AuthProvider {
      *   const response = await ax.get('https://www.wikidata.org/w/api.php?...');
      */
     getAxiosInstance(): AxiosInstance {
-        const instance = axios.create();
+        const instance = axios.create({ headers: { 'User-Agent': this.userAgent } });
 
         instance.interceptors.request.use(async (config) => {
             const token = await this.getValidAccessToken();

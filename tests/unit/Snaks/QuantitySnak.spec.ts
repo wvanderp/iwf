@@ -29,26 +29,16 @@ describe('Quantity Snak', () => {
             }).toThrow();
         });
 
-        it('should throw when using negative numbers', () => {
-            // // lower bound is higher than amount
-            // expect(() => {
-            //     QuantitySnak.fromNumbers('P2120', -5, -1, -4, 'Q828224');
-            // }).toThrow();
+        it('should throw when the lower bound is higher than a negative amount', () => {
+            expect(() => QuantitySnak.fromNumbers('P2120', -5, -1, -4, 'Q828224')).toThrow('lowerBound');
+        });
 
-            // // upper bound is lower than amount
-            // expect(() => {
-            //     QuantitySnak.fromNumbers('P2120', -5, -6, -7, 'Q828224');
-            // }).toThrow();
+        it('should throw when the upper bound is lower than a negative amount', () => {
+            expect(() => QuantitySnak.fromNumbers('P2120', -5, -6, -7, 'Q828224')).toThrow('upperBound');
+        });
 
-            // // lower bound is lower than amount
-            // expect(() => {
-            //     QuantitySnak.fromNumbers('P2120', 2, -6, 5, 'Q828224');
-            // }).not.toThrow();
-
-            // upper bound is higher than amount
-            expect(() => {
-                QuantitySnak.fromNumbers('P2120', -2, -6, 5, 'Q828224');
-            }).not.toThrow();
+        it.each([2, -2])('should accept bounds with different signs around %i', (amount) => {
+            expect(() => QuantitySnak.fromNumbers('P2120', amount, -6, 5, 'Q828224')).not.toThrow();
         });
 
         it('should not throw when there are no bounds', () => {
@@ -409,6 +399,34 @@ describe('Quantity Snak', () => {
                 ...quantitySnak,
                 datavalue: { ...quantitySnak.datavalue, value: { ...quantitySnak.datavalue.value, unit: '' } }
             })).toThrow('unit is not defined');
+        });
+    });
+
+    describe('numbers that JavaScript writes with an exponent', () => {
+        // Wikibase only accepts plain decimals
+        it.each([
+            [1e-7, '+0.0000001'],
+            [-1.5e-7, '-0.00000015'],
+            [6.62607015e-34, `+0.${'0'.repeat(33)}662607015`],
+            [1e21, `+1${'0'.repeat(21)}`],
+            [-1.25e22, `-125${'0'.repeat(20)}`]
+        ])('should write %d as a plain decimal', (number, expected) => {
+            const created = QuantitySnak.fromNumbers('P2120', number, number, number);
+            const edited = QuantitySnak.fromNumbers('P2120', 0);
+            edited.amount = number;
+            edited.lowerBound = number;
+            edited.upperBound = number;
+
+            for (const snak of [created, edited]) {
+                expect(snak.toJSON().datavalue?.value).toStrictEqual({
+                    amount: expected, lowerBound: expected, upperBound: expected, unit: '1'
+                });
+                expect(snak.amount).toBe(number);
+            }
+        });
+
+        it('should accept a small lower bound for a huge amount', () => {
+            expect(QuantitySnak.fromNumbers('P2120', 1e21, 5).lowerBound).toBe(5);
         });
     });
 });

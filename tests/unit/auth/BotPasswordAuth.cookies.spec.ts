@@ -55,6 +55,13 @@ describe('BotPasswordAuth cookies', () => {
         expect(await request(api)).toBe('session=abc');
     });
 
+    it('keeps cookies for a client that is used with a base URL', async () => {
+        auth.getAxiosInstance().defaults.baseURL = 'https://wiki.example.org';
+        await request('/w/api.php', 'session=abc; Path=/');
+        expect(await request('/w/api.php')).toBe('session=abc');
+        expect(await request(api)).toBe('session=abc');
+    });
+
     it('stops sending deleted and expired cookies without clearing the rest', async () => {
         vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
         await request(api, 'session=a', 'route=b', 'token=c; Max-Age=10', 'keep=d');

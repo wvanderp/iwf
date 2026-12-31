@@ -65,7 +65,7 @@ export function isLString(string_: string): string_ is LString {
  *    if (!isEString(property)) {
  *        throw new Error('Not an EString');
  *    }
- *    EntitySchemaSnak.fromID('P698', property);
+ *    EntitySchemaSnak.fromID('P12861', property);
  */
 export function isEString(string_: string): string_ is EString {
     return EStringSchema.safeParse(string_).success;

@@ -9,26 +9,3 @@ export type WbeditentityResponse = Partial<z.infer<typeof WbeditentityResponseSc
         messages?: { name: string }[]
     };
 };
-
-export interface ActionLoginResponse {
-    warnings: {
-        main: {
-            '*': string
-        },
-        login?: {
-            '*': string
-        }
-    },
-    login: {
-        result: 'Aborted',
-        reason?: string, // Only if the result is not successful (maybe)
-        token?: string
-    }
-}
-
-export interface QueryMetaTokenResponse {
-    batchcomplete: string,
-    query: {
-        tokens: { csrftoken: string }
-    }
-}

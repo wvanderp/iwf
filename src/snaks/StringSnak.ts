@@ -85,9 +85,7 @@ export default class StringSnak extends Snak {
      * @param string The string.
      * @returns A snak with the given properties.
      * @example
-     *   if (snak.equals(other)) {
-     *     // do something
-     *   }
+     *   const snak = StringSnak.fromString('P1545', '1');
      */
     static fromString(property: PString, string: string): StringSnak {
         return new StringSnak({

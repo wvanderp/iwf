@@ -1,7 +1,8 @@
 /* eslint-disable unicorn/empty-brace-spaces */
 import { parse } from 'qs';
 import axios from 'axios';
-import upload, { generateURL, validateAuthentication, generateUploadData } from '../../../../src/utils/api/upload';
+import upload, { generateURL, validateAuthentication } from '../../../../src/utils/api/upload';
+import generateUploadData from '../../../../src/utils/api/uploadData';
 import {
     BotPasswordAuth,
     Item,

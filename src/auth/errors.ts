@@ -32,7 +32,6 @@ export class IWFError extends Error {
         this.wiki = details?.wiki;
         this.title = details?.title;
         this.details = details;
-        
     }
 }
 

@@ -305,9 +305,29 @@ export default [
         rules: {
             // These modules intentionally use browser APIs (sessionStorage, crypto, location)
             'n/no-unsupported-features/node-builtins': 'off',
-            '@typescript-eslint/no-unsafe-member-access': 'off',
-            '@typescript-eslint/no-unsafe-call': 'off',
+            // Axios types the parameters of a request as `any`
             '@typescript-eslint/no-unsafe-assignment': 'off',
+        },
+    },
+
+    // ──────────────────────────────────────────────
+    // Override: the library may not bypass the type checker
+    // ──────────────────────────────────────────────
+    {
+        files: ['src/**/*.ts'],
+        rules: {
+            '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': true }],
+            // `as const` stays allowed
+            '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+        },
+    },
+    {
+        // - The setters of a snak allow a value that is not complete, but the return type of toJSON() does not.
+        //   Fixing that changes the public API.
+        // - Qualifiers have no exact type upstream, so snakGenerator() leaves checking them to the constructors.
+        files: ['src/snaks/*.ts', 'src/utils/snakGenerator.ts'],
+        rules: {
+            '@typescript-eslint/consistent-type-assertions': 'off',
         },
     },
 

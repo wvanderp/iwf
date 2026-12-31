@@ -2,6 +2,7 @@ import axios, { AxiosHeaders, AxiosInstance, AxiosResponse } from 'axios';
 import { stringify } from 'qs';
 import { Cookie, CookieJar } from 'tough-cookie';
 
+import apiURL from '../utils/api/apiUrl';
 import callServer, { APIErrorResponse, throwAPIError } from '../utils/api/callServer';
 import requireUserAgent from '../utils/requireUserAgent';
 
@@ -67,11 +68,9 @@ export default class BotPasswordAuth implements AuthProvider {
 
         // Intercept responses to store cookies
         this.axiosInstance.interceptors.response.use((response: AxiosResponse) => {
-            const setCookie = response.headers instanceof AxiosHeaders
-                ? response.headers.getSetCookie()
-                : response.headers['set-cookie'];
-            if (setCookie?.length) {
-                const url = new URL(response.config.url || '');
+            const setCookie = Object.assign(new AxiosHeaders(), response.headers).getSetCookie();
+            if (setCookie.length > 0) {
+                const url = new URL(this.axiosInstance.getUri(response.config));
                 const jar = this.cookies.get(url.origin) ?? new CookieJar();
                 for (const value of setCookie) {
                     const cookie = Cookie.parse(value);
@@ -93,7 +92,7 @@ export default class BotPasswordAuth implements AuthProvider {
 
         // Intercept requests to add cookies
         this.axiosInstance.interceptors.request.use((requestConfig) => {
-            const url = new URL(requestConfig.url || '');
+            const url = new URL(this.axiosInstance.getUri(requestConfig));
             const cookieHeader = this.cookies.get(url.origin)?.getCookieStringSync(url.href);
             if (cookieHeader) {
                 requestConfig.headers.Cookie = cookieHeader;
@@ -105,15 +104,15 @@ export default class BotPasswordAuth implements AuthProvider {
     /**
      * Requests a token
      *
-     * @param apiURL The URL of the API
+     * @param site The site URL
      * @param type The type of the token
      * @returns The tokens in the response, or undefined if it has none
      * @throws {IWFError} If the request fails
      * @example
-     *   const tokens = await this.requestTokens(apiURL, 'csrf');
+     *   const tokens = await this.requestTokens(site, 'csrf');
      */
     private async requestTokens(
-        apiURL: string,
+        site: string,
         type: 'login' | 'csrf'
     ): Promise<NonNullable<TokenResponse['query']>['tokens']> {
         const parameters = stringify({
@@ -121,7 +120,7 @@ export default class BotPasswordAuth implements AuthProvider {
         });
         const response = await callServer(
             `Requesting a ${type} token`,
-            () => this.axiosInstance.get<TokenResponse | undefined>(`${apiURL}?${parameters}`)
+            () => this.axiosInstance.get<TokenResponse | undefined>(`${apiURL(site)}?${parameters}`)
         );
         throwAPIError(response, `The request for a ${type} token was rejected by the API.`);
         return response.data?.query?.tokens;
@@ -142,11 +141,8 @@ export default class BotPasswordAuth implements AuthProvider {
             return;
         }
 
-        const siteURL = new URL(site);
-        const apiURL = `${siteURL.origin}/w/api.php`;
-
         // Step 1: Get login token
-        const loginTokens = await this.requestTokens(apiURL, 'login');
+        const loginTokens = await this.requestTokens(site, 'login');
         const loginToken = loginTokens?.logintoken;
         if (!loginToken) {
             throw new NotLoggedInError('Failed to obtain login token');
@@ -154,7 +150,7 @@ export default class BotPasswordAuth implements AuthProvider {
 
         // Step 2: Perform login
         const response = await callServer('The login', () => this.axiosInstance.post<LoginResponse | undefined>(
-            apiURL,
+            apiURL(site),
             stringify({
                 action: 'login',
                 lgname: this.username,
@@ -197,10 +193,7 @@ export default class BotPasswordAuth implements AuthProvider {
             return cached;
         }
 
-        const siteURL = new URL(site);
-        const apiURL = `${siteURL.origin}/w/api.php`;
-
-        const tokens = await this.requestTokens(apiURL, 'csrf');
+        const tokens = await this.requestTokens(site, 'csrf');
         const csrfToken = tokens?.csrftoken;
         if (!csrfToken || csrfToken === '+\\') {
             throw new NotLoggedInError('Failed to obtain CSRF token - may not be logged in');

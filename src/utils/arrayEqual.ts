@@ -1,34 +1,13 @@
 /**
- * Does a deep compare of two arrays.
- *
- * Source: https://stackoverflow.com/a/16436975
+ * Compares two arrays with a function, element by element and in order.
  *
  * @private
- * @param {Array} a Array a.
- * @param {Array} b Array b.
- * @returns {boolean} If the arrays are equal.
- */
-export default function arrayEqual<T>(a: T[] | undefined, b: T[] | undefined): boolean {
-    if (a === b) return true;
-    if (a == null || b == null) return false;
-    if (a.length !== b.length) return false;
-
-    for (const [index, element] of a.entries()) {
-        if (element !== b[index]) return false;
-    }
-    return true;
-}
-
-/**
- * Does a deep compare of two arrays with a function.
- *
- * Based on source: https://stackoverflow.com/a/16436975
- *
- * @private
- * @param {Array} a Array a.
- * @param {Array} b Array b.
- * @param {Function} compareFunction A function that compares two objects in the array.
- * @returns {boolean} If the arrays are equal.
+ * @param a Array a.
+ * @param b Array b.
+ * @param compareFunction Compares two elements at the same position.
+ * @returns True if the arrays are equal. Two undefined arrays are equal as well.
+ * @example
+ *     arrayEqualWith(item.labels, other.labels, (a, b) => a.equals(b));
  */
 export function arrayEqualWith<T>(
     a: T[] | undefined,
@@ -37,10 +16,19 @@ export function arrayEqualWith<T>(
 ): boolean {
     if (a === b) return true;
     if (a == null || b == null) return false;
-    if (a.length !== b.length) return false;
+    return a.length === b.length && a.every((element, index) => compareFunction(element, b[index]));
+}
 
-    for (const [index, element] of a.entries()) {
-        if (!compareFunction(element, b[index])) return false;
-    }
-    return true;
+/**
+ * Compares two arrays, element by element and in order. Elements are equal if they are the same value or object.
+ *
+ * @private
+ * @param a Array a.
+ * @param b Array b.
+ * @returns True if the arrays are equal. Two undefined arrays are equal as well.
+ * @example
+ *     arrayEqual(['Q1'], ['Q1']); // true
+ */
+export default function arrayEqual<T>(a: T[] | undefined, b: T[] | undefined): boolean {
+    return arrayEqualWith(a, b, (aElement, bElement) => aElement === bElement);
 }

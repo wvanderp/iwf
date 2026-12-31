@@ -6,34 +6,41 @@ import { PString, QString } from '../types/strings';
 import normalizeOutput from '../utils/normalizeOutput';
 
 /**
- * This function mainly exists because Wikidata has the weird habit of indicating positive numbers with the plus sign (+).
+ * Writes a number as a plain decimal. JavaScript writes very small and very large numbers with an exponent,
+ * such as `1e-7`, which Wikibase does not accept.
  *
  * @private
- * @param {number} amount The number that should be formatted.
- * @returns {string} The formatted number as a string.
+ * @param number The number.
+ * @returns The number without an exponent.
+ * @example
+ *     toDecimal(1.5e-7); // '0.00000015'
  */
-function formatNumberFromNumber(amount: number): string {
-    if (amount >= (0)) {
-        return `+${amount}`;
-    }
-    return String(amount);
+function toDecimal(number: number): string {
+    const match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(String(number));
+    if (!match) return String(number);
+
+    const [, sign, integer, fraction = '', exponentString] = match;
+    const digits = integer + fraction;
+    const exponent = Number(exponentString);
+    // JavaScript only uses a positive exponent from 21, which is more than the number of digits it writes
+    return exponent < 0
+        ? `${sign}0.${'0'.repeat(-exponent - 1)}${digits}`
+        : `${sign}${digits.padEnd(exponent + 1, '0')}`;
 }
 
 /**
- * This function also mainly exists because Wikidata has the weird habit of indicating positive numbers with the plus sign (+),
- * but this one works on strings.
+ * Adds the plus sign that Wikidata writes in front of positive numbers.
  *
  * @private
- * @param {string | undefined} amount The number that should be formatted.
- * @returns {string} The formatted number as a string.
+ * @param amount The number as a string.
+ * @throws {Error} If there is no number.
+ * @returns The number with a sign.
+ * @example
+ *     addSign('5'); // '+5'
  */
-function formatNumberFromString(amount: string | undefined): string {
+function addSign(amount: string | undefined): string {
     if (!amount) throw new Error('amount is undefined');
-
-    if (amount.startsWith('+') || amount.startsWith('-')) {
-        return amount;
-    }
-    return `+${amount}`;
+    return amount.startsWith('+') || amount.startsWith('-') ? amount : `+${amount}`;
 }
 
 const dataType = 'quantity';
@@ -83,9 +90,9 @@ export default class QuantitySnak extends Snak {
         const upperBound = snak.datavalue?.value.upperBound;
         const lowerBound = snak.datavalue?.value.lowerBound;
 
-        this._amount = amount ? formatNumberFromString(amount) : undefined;
-        this._upperBound = upperBound ? formatNumberFromString(upperBound) : undefined;
-        this._lowerBound = lowerBound ? formatNumberFromString(lowerBound) : undefined;
+        this._amount = amount ? addSign(amount) : undefined;
+        this._upperBound = upperBound ? addSign(upperBound) : undefined;
+        this._lowerBound = lowerBound ? addSign(lowerBound) : undefined;
 
         // novalue and somevalue snaks have no datavalue, so they have no unit either
         if (snak.snaktype !== 'value' && snak.datavalue === undefined) {
@@ -134,7 +141,7 @@ export default class QuantitySnak extends Snak {
             return;
         }
 
-        this._amount = formatNumberFromNumber(number);
+        this._amount = addSign(toDecimal(number));
         this.markAsValue(number);
     }
 
@@ -154,7 +161,7 @@ export default class QuantitySnak extends Snak {
             return;
         }
 
-        this._upperBound = formatNumberFromNumber(number);
+        this._upperBound = addSign(toDecimal(number));
         this.markAsValue(number);
     }
 
@@ -174,7 +181,7 @@ export default class QuantitySnak extends Snak {
             return;
         }
 
-        this._lowerBound = formatNumberFromNumber(number);
+        this._lowerBound = addSign(toDecimal(number));
         this.markAsValue(number);
     }
 
@@ -192,10 +199,10 @@ export default class QuantitySnak extends Snak {
             hash: this.hash,
             datavalue: this.hasValue ? {
                 value: {
-                    amount: formatNumberFromString(this._amount),
+                    amount: addSign(this._amount),
                     unit: this.unit,
-                    upperBound: this._upperBound ? formatNumberFromString(this._upperBound) : undefined,
-                    lowerBound: this._lowerBound ? formatNumberFromString(this._lowerBound) : undefined,
+                    upperBound: this._upperBound ? addSign(this._upperBound) : undefined,
+                    lowerBound: this._lowerBound ? addSign(this._lowerBound) : undefined,
                 },
                 type: 'quantity' as const
             } : undefined,
@@ -262,10 +269,10 @@ export default class QuantitySnak extends Snak {
             property,
             datavalue: {
                 value: {
-                    amount: quantity.toString(),
+                    amount: toDecimal(quantity),
                     unit: unit ? `${conceptBaseUri}${unit}` : '1',
-                    upperBound: upperBound?.toString(),
-                    lowerBound: lowerBound?.toString()
+                    upperBound: upperBound == null ? undefined : toDecimal(upperBound),
+                    lowerBound: lowerBound == null ? undefined : toDecimal(lowerBound)
                 },
                 type: 'quantity'
             },

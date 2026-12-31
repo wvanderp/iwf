@@ -2,10 +2,6 @@ import type { z } from 'zod';
 
 import { ItemInputSchema, ItemJSONSchema } from './schemas/wikidata';
 import { SavedItem, SavedItemSchema } from './schemas/savedItem';
-import {
-    Statement as WikidataStatement,
-    LabelAndDescription
-} from './types/wikidata';
 import Alias from './Alias';
 import Statement from './Statement';
 import Description from './Description';
@@ -15,6 +11,7 @@ import dateFormatter from './utils/dateFormatter';
 import normalizeOutput from './utils/normalizeOutput';
 import { getHistory, setHistory } from './utils/merge/history';
 import { arrayEqualWith } from './utils/arrayEqual';
+import groupBy from './utils/groupBy';
 import groupInOrder from './utils/groupInOrder';
 import { Changes } from './utils/diff/Changes';
 import labelDiff from './utils/diff/labelDiff';
@@ -247,7 +244,9 @@ export default class Item {
      *   item.removeStatements(statements)
      */
     removeStatements(statements: Statement[]): void {
-        for (const statement of statements) this.removeStatement(statement);
+        // Copied, because this can be the array that the statements are removed from
+        const removals = [...statements];
+        for (const statement of removals) this.removeStatement(statement);
     }
 
     /**
@@ -268,50 +267,27 @@ export default class Item {
      *      }
      */
     equals(other: Item): boolean {
-        const pageidEqual = this.pageid === other.pageid;
-        const nsEqual = this.ns === other.ns;
-        const titleEqual = this.title === other.title;
-        const lastrevidEqual = this.lastrevid === other.lastrevid;
-
-        let modifiedEqual: boolean;
-        if (this.modified === undefined && other.modified === undefined) {
-            modifiedEqual = true;
-        } else if (this.modified === undefined || other.modified === undefined) {
-            modifiedEqual = false;
-        } else {
-            modifiedEqual = dateFormatter(this.modified) === dateFormatter(other.modified);
-        }
-
-        const idEqual = this.id === other.id;
-        const typeEqual = this.type === other.type;
-
-        const labelsEqual = arrayEqualWith(this.labels, other.labels, (a, b) => a.equals(b));
-        const descriptionsEqual = arrayEqualWith(this.descriptions, other.descriptions, (a, b) => a.equals(b));
-        const aliasesEqual = arrayEqualWith(
-            groupInOrder(this.aliases, (alias) => alias.language),
-            groupInOrder(other.aliases, (alias) => alias.language),
-            (a, b) => a.equals(b)
-        );
-
-        const statementsEqual = arrayEqualWith(
-            groupInOrder(this.statements, (statement) => statement.mainsnak.property),
-            groupInOrder(other.statements, (statement) => statement.mainsnak.property),
-            (a, b) => a.equals(b)
-        );
-        const sitelinksEqual = arrayEqualWith(this.sitelinks, other.sitelinks, (a, b) => a.equals(b));
-
-        return pageidEqual
-            && nsEqual
-            && titleEqual
-            && lastrevidEqual
-            && modifiedEqual
-            && idEqual
-            && typeEqual
-            && labelsEqual
-            && descriptionsEqual
-            && aliasesEqual
-            && statementsEqual
-            && sitelinksEqual;
+        // The cheap comparisons come first. Dates are compared as Wikidata writes them, so without milliseconds
+        return this.pageid === other.pageid
+            && this.ns === other.ns
+            && this.title === other.title
+            && this.lastrevid === other.lastrevid
+            && (this.modified && dateFormatter(this.modified)) === (other.modified && dateFormatter(other.modified))
+            && this.id === other.id
+            && this.type === other.type
+            && arrayEqualWith(this.labels, other.labels, (a, b) => a.equals(b))
+            && arrayEqualWith(this.descriptions, other.descriptions, (a, b) => a.equals(b))
+            && arrayEqualWith(
+                groupInOrder(this.aliases, (alias) => alias.language),
+                groupInOrder(other.aliases, (alias) => alias.language),
+                (a, b) => a.equals(b)
+            )
+            && arrayEqualWith(
+                groupInOrder(this.statements, (statement) => statement.mainsnak.property),
+                groupInOrder(other.statements, (statement) => statement.mainsnak.property),
+                (a, b) => a.equals(b)
+            )
+            && arrayEqualWith(this.sitelinks, other.sitelinks, (a, b) => a.equals(b));
     }
 
     /**
@@ -379,27 +355,12 @@ export default class Item {
                 (value) => value.language
             ),
 
-            aliases: this.aliases
-                .map((alias) => alias.toJSON())
-                .reduce<Record<string, LabelAndDescription[]>>((accumulator, value) => {
-                    if (!(value.language in accumulator)) {
-                        accumulator[value.language] = [];
-                    }
+            aliases: groupBy(this.aliases.map((alias) => alias.toJSON()), (alias) => alias.language),
 
-                    accumulator[value.language].push(value);
-                    return accumulator;
-                }, {}),
-
-            claims: this.statements
-                .map((statement) => statement.toJSON())
-                .reduce<Record<string, WikidataStatement[]>>((accumulator, value) => {
-                    if (!(value.mainsnak.property in accumulator)) {
-                        accumulator[value.mainsnak.property] = [];
-                    }
-
-                    accumulator[value.mainsnak.property].push(value);
-                    return accumulator;
-                }, {}),
+            claims: groupBy(
+                this.statements.map((statement) => statement.toJSON()),
+                (statement) => statement.mainsnak.property
+            ),
 
             sitelinks: arrayToRecord(
                 this.sitelinks.map((siteLink) => siteLink.toJSON()),
