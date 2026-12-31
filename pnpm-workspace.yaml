@@ -1,0 +1,7 @@
+# typedoc asks for minimatch 10, which has known vulnerabilities and no patched release.
+# minimatch 11 removed a method that typedoc uses, so typedoc needs the patch as well.
+# Remove both when typedoc supports minimatch 11: https://github.com/TypeStrong/typedoc/issues/3150
+overrides:
+  typedoc>minimatch: ^11.0.8
+patchedDependencies:
+  typedoc@0.28.20: patches/typedoc@0.28.20.patch
