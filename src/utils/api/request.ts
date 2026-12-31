@@ -67,7 +67,8 @@ function readItem(qid: string, data: unknown): Item {
         throw new APIError(`The server returned data for ${qid} that iwf does not support, at ${parts}`);
     }
 
-    const entity = response.entities[qid];
+    // The server returns one entity. For a redirect, that is the target under its own ID.
+    const [entity] = Object.values(response.entities);
     if (!entity) throw new APIError(`No entity data returned for ${qid}`);
     if (entity.type !== 'item') throw new APIError(`Expected ${qid} to be an item, but received ${entity.type}`);
 
@@ -80,6 +81,9 @@ function readItem(qid: string, data: unknown): Item {
 
 /**
  * Requests an item from Wikidata or another Wikibase site.
+ *
+ * An item that was merged into another one redirects to it. You then get that other item, so its `id` differs
+ * from the `qid` that you asked for.
  *
  * @param qid The ID of the item.
  * @param config Settings for the request.
